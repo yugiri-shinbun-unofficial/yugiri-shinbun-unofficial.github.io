@@ -1,5 +1,6 @@
 ---
 import NewspaperLayout from '../layouts/NewspaperLayout.astro';
+import { CONTACT_FORM_URL } from '../data/site_config';
 ---
 
 <NewspaperLayout title="免責・運営方針" activeNav="about">
@@ -44,7 +45,20 @@ import NewspaperLayout from '../layouts/NewspaperLayout.astro';
 
         <h2>5. 記事の修正・削除依頼について</h2>
         <p>
-          当サイトの掲載内容に関し、公式ガイドラインへの抵触や事実誤認、不適切な表現等がございましたら、速やかに確認のうえ修正・削除等の対応を行います。
+          当サイトの掲載内容に関し、公式ガイドラインへの抵触や事実誤認、不適切な表現等がございましたら、以下の窓口よりご連絡ください。権利者・公式からの修正／削除要請には速やかに対応いたします。
+        </p>
+        <p>
+          <a
+            href={CONTACT_FORM_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            style="display:inline-block; background:var(--navy); color:#fff; padding:8px 18px; text-decoration:none; font-weight:700; font-size:14px;"
+          >
+            お問い合わせ・修正依頼フォームを開く ↗
+          </a>
+        </p>
+        <p style="font-size:13px; color:var(--muted);">
+          ※原則として個別の感想や記事リクエストへの返信はお約束できかねますのでご了承ください。
         </p>
       </div>
     </article>

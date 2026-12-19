@@ -6,3 +6,6 @@
  */
 export const GAS_PV_ENDPOINT =
   'https://script.google.com/macros/s/AKfycbyBJwL2rXIbKJgbuw-SNWvp3r4yEbBQqhh90k_112Qx8XpD_vWn4lN2YGTKan58V_ZtIw/exec';
+
+export const CONTACT_FORM_URL =
+  'https://docs.google.com/forms/d/e/1FAIpQLSefQZ85lA4W9QbH6iFbyw77JoVQhSJbhxqTaHUVph6Gs1Iw9w/viewform';

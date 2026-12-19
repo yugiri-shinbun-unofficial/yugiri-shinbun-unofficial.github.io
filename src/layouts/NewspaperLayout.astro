@@ -7,6 +7,7 @@ import '@fontsource/noto-sans-jp/400.css';
 import '@fontsource/noto-sans-jp/500.css';
 import '@fontsource/noto-sans-jp/700.css';
 import { getAllArticles, getActiveCategories, getActiveReporterIds } from '../utils/articles';
+import { CONTACT_FORM_URL } from '../data/site_config';
 
 interface Props {
   title?: string;
@@ -106,6 +107,7 @@ const hasMultipleReporters = getActiveReporterIds(allArticles).size >= 2;
         <div class="footer-links">
           <a href="/about">免責事項・運営方針</a>
           {hasMultipleReporters && <a href="/reporters">担当記者一覧</a>}
+          <a href={CONTACT_FORM_URL} target="_blank" rel="noopener noreferrer">お問い合わせ</a>
           <a href="https://vhs-city.com/yugirihighschool/guidelines/fanfic/" target="_blank" rel="noopener noreferrer">公式二次創作ガイドライン</a>
         </div>
       </div>
