@@ -17,6 +17,9 @@ export async function getStaticPaths() {
 const { article } = Astro.props;
 const { Content } = await render(article);
 const reporter = getReporter(article.data.reporter);
+const articleUrl = new URL(`/news/${article.id}`, Astro.site ?? Astro.url).toString();
+const shareText = `${article.data.title} | ゆうぎり非公式新聞部`;
+const xShareUrl = `https://twitter.com/intent/tweet?text=${encodeURIComponent(shareText)}&url=${encodeURIComponent(articleUrl)}`;
 ---
 
 <NewspaperLayout
@@ -53,6 +56,28 @@ const reporter = getReporter(article.data.reporter);
         <Content />
       </div>
 
+      <div class="article-share-bar">
+        <span class="share-label">この記事をシェア</span>
+        <div class="share-buttons">
+          <a
+            href={xShareUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            class="share-btn share-btn-x"
+          >
+            𝕏 でシェア
+          </a>
+          <button
+            type="button"
+            id="copy-article-url"
+            class="share-btn share-btn-copy"
+            data-url={articleUrl}
+          >
+            URLをコピー
+          </button>
+        </div>
+      </div>
+
       <div class="article-credit-box">
         <p style="margin-bottom:6px;">
           ※本記事は公開配信の内容・統計をもとに構成した<strong>非公式のファン記事（パロディ・レポート）</strong>であり、株式会社viviONおよび『ゆうぎり高校』公式とは一切関係ありません。
@@ -67,6 +92,23 @@ const reporter = getReporter(article.data.reporter);
       </div>
     </article>
   </main>
+
+  <script>
+    const copyBtn = document.getElementById('copy-article-url');
+    if (copyBtn) {
+      copyBtn.addEventListener('click', async () => {
+        const targetUrl = window.location.href || copyBtn.getAttribute('data-url') || '';
+        try {
+          await navigator.clipboard.writeText(targetUrl);
+          const original = copyBtn.textContent;
+          copyBtn.textContent = '✓ コピーしました';
+          setTimeout(() => {
+            copyBtn.textContent = original;
+          }, 2000);
+        } catch {}
+      });
+    }
+  </script>
 
   {GAS_PV_ENDPOINT && !article.isDraft && (
     <script define:vars={{ endpoint: GAS_PV_ENDPOINT, slug: article.id, title: article.data.title }}>

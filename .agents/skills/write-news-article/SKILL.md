@@ -9,7 +9,7 @@ description: YAPのサニタイズ済み中間JSON(.yap_cache/exported/*.json)�
 1. 対象の中間JSON（`.yap_cache/exported/<video_id>.json`）を読み込む。
 2. [docs/glossary.yaml](../../docs/glossary.yaml) と [src/data/reporters.ts](../../src/data/reporters.ts) を確認する。
 3. **`timeline_digest`（配信全体の圧縮タイムライン）を通読**し、配信の「導入（企画・テーマ）」「中盤の転機・ハプニング」「終盤の結末・告知の核心」を把握する。その上で `peak_scenes` や `frequent_words` を補助的に参照する（ピークの一瞬だけを切り抜くのは避ける）。
-4. カテゴリ（`配信速報`, `エンタメ・雑談`, `ゲーム・競技`, `データ調査`, `虚構コラム`）と担当記者（初期は `admin`）を選定する。
+4. カテゴリ（`配信速報`, `エンタメ・雑談`, `ゲーム・競技`, `データ調査`, `コラム`）と担当記者（初期は `admin`）を選定する。
 5. 自動字幕特有の誤表記を `glossary.yaml` と `frequent_words` を使って文脈補正する。確信度の低い引用には `<!-- 要確認: 字幕引用 MM:SS -->` を残す。
 6. [src/content.config.ts](../../src/content.config.ts) のスキーマに厳密に従い、`src/content/drafts/<stream_date>-<video_id_lower>.md` として保存する。
 

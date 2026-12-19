@@ -229,7 +229,7 @@ const HTML_UI = `<!DOCTYPE html>
                 <option value="エンタメ・雑談">エンタメ・雑談</option>
                 <option value="ゲーム・競技">ゲーム・競技</option>
                 <option value="データ調査">データ調査</option>
-                <option value="虚構コラム">虚構コラム</option>
+                <option value="コラム">コラム</option>
               </select>
             </div>
           </div>

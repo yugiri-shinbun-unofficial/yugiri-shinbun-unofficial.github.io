@@ -9,7 +9,7 @@ export const CATEGORIES = [
   'エンタメ・雑談',
   'ゲーム・競技',
   'データ調査',
-  '虚構コラム',
+  'コラム',
 ] as const;
 
 /**

@@ -10,7 +10,7 @@ const articleSchema = z.object({
     'エンタメ・雑談',
     'ゲーム・競技',
     'データ調査',
-    '虚構コラム',
+    'コラム',
   ]),
   reporter: z.string(),
   targetMember: z.string().default('ゆうぎり高校'),

@@ -19,7 +19,7 @@ STYLE_TO_REPORTER = {
     "nikkei_like": ("admin", "データ調査"),
     "asahi_like": ("admin", "エンタメ・雑談"),
     "yomiuri_like": ("admin", "エンタメ・雑談"),
-    "mainichi_like": ("admin", "虚構コラム"),
+    "mainichi_like": ("admin", "コラム"),
     "sankei_like": ("admin", "ゲーム・競技"),
     "neutral": ("admin", "配信速報"),
 }

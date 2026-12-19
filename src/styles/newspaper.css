@@ -455,6 +455,56 @@ a {
   font-weight: 700;
 }
 
+/* 記事シェアバー */
+.article-share-bar {
+  margin-top: 28px;
+  padding-top: 20px;
+  border-top: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.share-label {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--muted);
+}
+.share-buttons {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.share-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 14px;
+  font-size: 13px;
+  font-weight: 700;
+  font-family: inherit;
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--ink);
+  text-decoration: none;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+.share-btn:hover {
+  background: var(--ink);
+  color: #fff;
+}
+.share-btn-x {
+  background: #1a1a1a;
+  color: #fff;
+}
+.share-btn-x:hover {
+  background: var(--navy);
+  border-color: var(--navy);
+}
+
 footer {
   background: #1a1a1a;
   color: #ccc;
