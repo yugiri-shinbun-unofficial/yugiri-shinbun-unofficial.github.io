@@ -25,7 +25,7 @@ export function getReporter(id: string): Reporter {
       id,
       name: id,
       role: '特派員・寄稿',
-      bio: 'ゆうぎり非公式新聞部 寄稿者',
+      bio: 'ゆうぎり高校非公式新聞部 寄稿者',
       badge: '寄',
       badgeColor: '#4b5563',
       isGuest: true,

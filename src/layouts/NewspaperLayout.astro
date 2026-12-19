@@ -17,13 +17,13 @@ interface Props {
 }
 
 const {
-  title = 'ゆうぎり非公式新聞部',
+  title = 'ゆうぎり高校非公式新聞部',
   description = '『ゆうぎり高校』の公開配信・統計データをもとにした非公式ファンメディア・パロディ新聞サイトです。',
   ogImage,
   activeNav = 'top',
 } = Astro.props;
 
-const fullTitle = title === 'ゆうぎり非公式新聞部' ? title : `${title} | ゆうぎり非公式新聞部`;
+const fullTitle = title === 'ゆうぎり高校非公式新聞部' ? title : `${title} | ゆうぎり高校非公式新聞部`;
 const isDev = import.meta.env.DEV;
 const today = new Date();
 const weekdays = ['日', '月', '火', '水', '木', '金', '土'];
@@ -72,12 +72,12 @@ const hasMultipleReporters = getActiveReporterIds(allArticles).size >= 2;
           <div>
             <div class="paper-sub">THE YUGIRI UNOFFICIAL CHRONICLE</div>
             <a href="/" class="paper-title-link">
-              <h1 class="paper-title serif">ゆうぎり非公式新聞部</h1>
+              <h1 class="paper-title serif">ゆうぎり高校非公式新聞部</h1>
             </a>
           </div>
           <div class="masthead-edition">
             <div>日刊デジタル版</div>
-            <div>発行：ゆうぎり非公式新聞部</div>
+            <div>発行：ゆうぎり高校非公式新聞部</div>
           </div>
         </div>
       </div>
@@ -101,7 +101,7 @@ const hasMultipleReporters = getActiveReporterIds(allArticles).size >= 2;
     <footer>
       <div class="footer-inner">
         <div>
-          <strong>ゆうぎり非公式新聞部（yg-newsportal）</strong><br />
+          <strong>ゆうぎり高校非公式新聞部（yg-newsportal）</strong><br />
           本サイトは株式会社viviON『ゆうぎり高校』二次創作ガイドラインに基づき運営される非公式ファンサイトです。
         </div>
         <div class="footer-links">

@@ -18,7 +18,7 @@ const { article } = Astro.props;
 const { Content } = await render(article);
 const reporter = getReporter(article.data.reporter);
 const articleUrl = new URL(`/news/${article.id}`, Astro.site ?? Astro.url).toString();
-const shareText = `${article.data.title} | ゆうぎり非公式新聞部`;
+const shareText = `${article.data.title} | ゆうぎり高校非公式新聞部`;
 const xShareUrl = `https://twitter.com/intent/tweet?text=${encodeURIComponent(shareText)}&url=${encodeURIComponent(articleUrl)}`;
 ---
 

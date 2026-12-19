@@ -37,7 +37,18 @@ const filtered = allArticles.filter((a) => a.data.category === category);
                   {article.isDraft ? '【下書き】' : ''}{article.data.targetMember}
                 </div>
                 <h3 class="serif">
-                  <a href={`/news/${article.id}`}>{article.data.title}</a>
+                  <a href={`/news/${article.id}`} class="article-card-og-link">
+                    <img
+                      src={`/og/${article.id}.png`}
+                      alt={article.data.title}
+                      class="article-card-og"
+                      width="1200"
+                      height="630"
+                      loading="lazy"
+                      decoding="async"
+                    />
+                    <span class="sr-only">{article.data.title}</span>
+                  </a>
                 </h3>
                 <p>{article.data.lead}</p>
               </div>

@@ -159,7 +159,7 @@ export const GET: APIRoute = async ({ props }) => {
                             padding: '4px 14px',
                             fontFamily: '"Noto Sans JP"',
                           },
-                          children: 'ゆうぎり非公式新聞部',
+                          children: 'ゆうぎり高校非公式新聞部',
                         },
                       },
                       {
