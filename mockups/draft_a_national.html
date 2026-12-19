@@ -1,0 +1,493 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>案A：王道・全国紙スタイル | ゆうぎり非公式新聞部</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&family=Shippori+Mincho:wght@500;700;800&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #faf9f6;
+      --surface: #ffffff;
+      --ink: #1a1a1a;
+      --muted: #5c5c5c;
+      --border: #d4d0c8;
+      --border-strong: #1a1a1a;
+      --accent: #8b1e24;
+      --navy: #1c2e4a;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: var(--bg);
+      color: var(--ink);
+      font-family: "Noto Sans JP", sans-serif;
+      line-height: 1.75;
+    }
+    .serif { font-family: "Shippori Mincho", "Yu Mincho", serif; }
+
+    /* 免責トップバー */
+    .disclaimer-bar {
+      background: #1a1a1a;
+      color: #e5e5e5;
+      font-size: 12px;
+      text-align: center;
+      padding: 6px 16px;
+      letter-spacing: 0.03em;
+    }
+    .disclaimer-bar strong { color: #f5c542; }
+
+    /* ヘッダー（題字） */
+    .masthead {
+      background: var(--surface);
+      border-bottom: 3px double var(--border-strong);
+      padding: 18px 20px 12px;
+    }
+    .masthead-inner {
+      max-width: 1120px;
+      margin: 0 auto;
+    }
+    .masthead-meta {
+      display: flex;
+      justify-content: space-between;
+      font-size: 12px;
+      color: var(--muted);
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 6px;
+      margin-bottom: 14px;
+    }
+    .masthead-title-row {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+    .paper-title {
+      font-size: clamp(28px, 4vw, 44px);
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      line-height: 1.1;
+    }
+    .paper-sub {
+      font-size: 12px;
+      color: var(--accent);
+      font-weight: 700;
+      letter-spacing: 0.12em;
+      margin-bottom: 4px;
+    }
+    .masthead-edition {
+      text-align: right;
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    /* ナビゲーション */
+    .nav {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border-strong);
+    }
+    .nav-inner {
+      max-width: 1120px;
+      margin: 0 auto;
+      display: flex;
+      gap: 24px;
+      padding: 10px 20px;
+      overflow-x: auto;
+      font-size: 14px;
+      font-weight: 700;
+    }
+    .nav a {
+      color: var(--ink);
+      text-decoration: none;
+      white-space: nowrap;
+      padding-bottom: 2px;
+      border-bottom: 2px solid transparent;
+    }
+    .nav a.active, .nav a:hover {
+      color: var(--accent);
+      border-bottom-color: var(--accent);
+    }
+
+    /* メインレイアウト */
+    .container {
+      max-width: 1120px;
+      margin: 24px auto;
+      padding: 0 20px;
+      display: grid;
+      grid-template-columns: 1fr 320px;
+      gap: 28px;
+    }
+    @media (max-width: 900px) {
+      .container { grid-template-columns: 1fr; }
+    }
+
+    /* トップ一面記事 */
+    .lead-story {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-top: 4px solid var(--ink);
+      padding: 24px;
+      margin-bottom: 24px;
+    }
+    .kicker {
+      display: inline-block;
+      background: var(--accent);
+      color: #fff;
+      font-size: 11px;
+      font-weight: 700;
+      padding: 2px 8px;
+      letter-spacing: 0.08em;
+      margin-bottom: 10px;
+    }
+    .lead-headline {
+      font-size: clamp(24px, 3vw, 34px);
+      font-weight: 800;
+      line-height: 1.3;
+      margin-bottom: 12px;
+    }
+    .byline {
+      font-size: 12px;
+      color: var(--muted);
+      border-top: 1px solid var(--border);
+      border-bottom: 1px solid var(--border);
+      padding: 6px 0;
+      margin-bottom: 18px;
+      display: flex;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .lead-grid {
+      display: grid;
+      grid-template-columns: 1.2fr 1fr;
+      gap: 20px;
+      align-items: start;
+    }
+    @media (max-width: 680px) {
+      .lead-grid { grid-template-columns: 1fr; }
+    }
+    .lead-body p {
+      font-size: 15px;
+      margin-bottom: 12px;
+      text-align: justify;
+    }
+    .embed-box {
+      border: 1px solid var(--border);
+      background: #111;
+      color: #fff;
+      aspect-ratio: 16 / 9;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      text-align: center;
+    }
+    .embed-box small { color: #bbb; font-size: 11px; margin-top: 6px; }
+    .embed-caption {
+      font-size: 12px;
+      color: var(--muted);
+      margin-top: 6px;
+      border-left: 3px solid var(--border-strong);
+      padding-left: 8px;
+    }
+
+    /* 記事一覧（2段組） */
+    .section-head {
+      font-size: 18px;
+      font-weight: 800;
+      border-bottom: 2px solid var(--ink);
+      padding-bottom: 6px;
+      margin-bottom: 16px;
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+    }
+    .section-head span { font-size: 12px; color: var(--muted); font-weight: 400; }
+
+    .article-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 18px;
+    }
+    @media (max-width: 680px) {
+      .article-grid { grid-template-columns: 1fr; }
+    }
+    .article-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+    .article-card .cat {
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--navy);
+      margin-bottom: 6px;
+    }
+    .article-card h3 {
+      font-size: 18px;
+      line-height: 1.4;
+      margin-bottom: 8px;
+    }
+    .article-card p {
+      font-size: 13px;
+      color: var(--muted);
+      margin-bottom: 12px;
+    }
+    .article-card .meta {
+      font-size: 11px;
+      color: var(--muted);
+      border-top: 1px dotted var(--border);
+      padding-top: 8px;
+      display: flex;
+      justify-content: space-between;
+    }
+
+    /* サイドバー */
+    .sidebar-box {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      padding: 18px;
+      margin-bottom: 20px;
+    }
+    .sidebar-box h4 {
+      font-size: 15px;
+      font-weight: 800;
+      border-bottom: 2px solid var(--ink);
+      padding-bottom: 6px;
+      margin-bottom: 12px;
+    }
+    .column-box {
+      background: #f5f2ea;
+      border: 1px solid #c9c2b2;
+    }
+    .column-box p { font-size: 13px; text-align: justify; }
+
+    .ranking-list { list-style: none; }
+    .ranking-list li {
+      border-bottom: 1px dotted var(--border);
+      padding: 8px 0;
+      font-size: 13px;
+      display: flex;
+      gap: 10px;
+    }
+    .ranking-list li:last-child { border-bottom: none; }
+    .rank-num {
+      font-family: "Shippori Mincho", serif;
+      font-weight: 800;
+      font-size: 16px;
+      color: var(--accent);
+      min-width: 18px;
+    }
+
+    .reporter-item {
+      display: flex;
+      gap: 10px;
+      align-items: center;
+      padding: 8px 0;
+      border-bottom: 1px dotted var(--border);
+      font-size: 13px;
+    }
+    .reporter-item:last-child { border-bottom: none; }
+    .reporter-badge {
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      background: var(--navy);
+      color: #fff;
+      display: grid;
+      place-items: center;
+      font-weight: 700;
+      font-size: 13px;
+      flex-shrink: 0;
+    }
+
+    footer {
+      background: #1a1a1a;
+      color: #ccc;
+      padding: 28px 20px;
+      margin-top: 40px;
+      font-size: 12px;
+    }
+    .footer-inner {
+      max-width: 1120px;
+      margin: 0 auto;
+      display: flex;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 16px;
+    }
+  </style>
+</head>
+<body>
+  <div class="disclaimer-bar">
+    <strong>【非公式ファンサイト】</strong> 当サイトは有志による非公式のパロディ・ニュースサイトであり、株式会社viviONおよび『ゆうぎり高校』公式とは一切関係ありません。
+  </div>
+
+  <header class="masthead">
+    <div class="masthead-inner">
+      <div class="masthead-meta">
+        <span>2026年12月18日（金曜日）</span>
+        <span>ゆうぎり高校 二次創作ガイドライン準拠（非公式）</span>
+      </div>
+      <div class="masthead-title-row">
+        <div>
+          <div class="paper-sub">THE YUGIRI UNOFFICIAL CHRONICLE</div>
+          <h1 class="paper-title serif">ゆうぎり非公式新聞</h1>
+        </div>
+        <div class="masthead-edition">
+          <div>第 0042 号 / 日刊デジタル版</div>
+          <div>発行：ゆうぎり非公式新聞部</div>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <nav class="nav">
+    <div class="nav-inner">
+      <a href="#" class="active">一面・総合</a>
+      <a href="#">配信速報</a>
+      <a href="#">ゲーム・競技</a>
+      <a href="#">データ調査</a>
+      <a href="#">虚構コラム</a>
+      <a href="#">担当記者一覧</a>
+      <a href="#">免責・運営方針</a>
+    </div>
+  </nav>
+
+  <main class="container">
+    <div>
+      <!-- 一面トップ -->
+      <article class="lead-story">
+        <span class="kicker">一面トップ｜エンタメ・雑談</span>
+        <h2 class="lead-headline serif">深夜のエレベーター談義、コメント欄を巻き込み異例の2時間超えへ　「また同じ話してる」の声も</h2>
+        <div class="byline">
+          <span>執筆：エンタメ担当・朝霧記者</span>
+          <span>対象：篠崎シャノン / 公開配信アーカイブより</span>
+        </div>
+        <div class="lead-grid">
+          <div class="lead-body">
+            <p>17日深夜に行われた雑談配信にて、何気ない日常の話題から始まった「エレベーターの閉ボタン」を巡る議論が、視聴者のコメントを巻き込み異例の長期戦に発展した。</p>
+            <p>配信中盤の開始45分頃、関連ワードの投稿密度が急上昇。編集部による公開コメント統計では、当該トピック周辺で通常時の約3.2倍となる熱量ピークが観測された。</p>
+            <p>本人は「論理的な結論が出た」と総括したものの、放送終了間際には再び振り出しに戻る展開を見せ、深夜の視聴者から温かいツッコミが相次いだ。</p>
+          </div>
+          <div>
+            <div class="embed-box">
+              <div>▶ YouTube 公式埋め込み枠</div>
+              <small>（タイムスタンプ 00:45:12〜 自動指定）<br>原著作物複製を避けるため公式iframe埋め込みを採用</small>
+            </div>
+            <p class="embed-caption">元配信：『深夜のまったり雑談枠』（YouTube公式アーカイブ）</p>
+          </div>
+        </div>
+      </article>
+
+      <!-- 一般記事 -->
+      <div class="section-head serif">
+        <span>本日の主要記事</span>
+        <span>RECENT REPORTS</span>
+      </div>
+
+      <div class="article-grid">
+        <article class="article-card">
+          <div>
+            <div class="cat">ゲーム担当｜競技レポート</div>
+            <h3 class="serif">「あと1回だけ」が午前3時まで続いた夜　高難度ステージ攻略にみる粘り腰</h3>
+            <p>開始1時間でクリア予定だった企画が、思わぬギミックの連続により耐久戦へ。終盤の集中力とリスナーとの一体感を振り返る。</p>
+          </div>
+          <div class="meta">
+            <span>執筆：ゲーム担当・黒鉄記者</span>
+            <span>2026/12/17</span>
+          </div>
+        </article>
+
+        <article class="article-card">
+          <div>
+            <div class="cat">データ調査｜YAP統計特集</div>
+            <h3 class="serif">12月前半の配信頻出ワード集計　「草」「助かる」を抑え急浮上した謎の単語とは</h3>
+            <p>公開アーカイブの字幕・全体コメント傾向から今月の流行語を独自集計。メンバーごとの語彙傾向の差異が浮き彫りに。</p>
+          </div>
+          <div class="meta">
+            <span>執筆：データ調査班</span>
+            <span>2026/12/16</span>
+          </div>
+        </article>
+
+        <article class="article-card">
+          <div>
+            <div class="cat">天羅洲テラス担当｜速報</div>
+            <h3 class="serif">朝活枠での発言が一部で物議（良い意味で）　リスナーの朝食事情に影響か</h3>
+            <p>「〇〇は実質サラダ」という力強い主張を受け、SNS上で朝食報告が相次ぐ現象が発生。専門家は「説得力に負けた」と分析。</p>
+          </div>
+          <div class="meta">
+            <span>執筆：テラス番・日向記者</span>
+            <span>2026/12/15</span>
+          </div>
+        </article>
+
+        <article class="article-card">
+          <div>
+            <div class="cat">虚構コラム｜社説</div>
+            <h3 class="serif">【社説】「フラグ回収速度」の高速化に伴う視聴者の心構えについて</h3>
+            <p>発言からわずか3秒でフラグを回収する事案が今月に入り急増している。本紙はこれを「現代配信工学の到達点」として検証する。</p>
+          </div>
+          <div class="meta">
+            <span>執筆：論説委員</span>
+            <span>2026/12/14</span>
+          </div>
+        </article>
+      </div>
+    </div>
+
+    <!-- サイドバー -->
+    <aside>
+      <div class="sidebar-box column-box">
+        <h4 class="serif">編集手帳（天声人語風）</h4>
+        <p>▼「あと5分で終わる」という言葉ほど、深夜帯において信用ならないものはない。▼昨夜の配信でも、その言葉が発せられてから時計の針は40分進んだ。▼だが不思議なことに、誰も時計を気にしていなかった。今日もまた、心地よい夜更かしが記録される。（※個人の感想であり公式見解ではありません）</p>
+      </div>
+
+      <div class="sidebar-box">
+        <h4 class="serif">アクセスランキング</h4>
+        <ol class="ranking-list">
+          <li><span class="rank-num">1</span><span>深夜のエレベーター談義、異例の2時間超えへ</span></li>
+          <li><span class="rank-num">2</span><span>12月前半の配信頻出ワード集計結果</span></li>
+          <li><span class="rank-num">3</span><span>【社説】フラグ回収速度の高速化について</span></li>
+          <li><span class="rank-num">4</span><span>「あと1回だけ」が午前3時まで続いた夜</span></li>
+        </ol>
+      </div>
+
+      <div class="sidebar-box">
+        <h4 class="serif">担当記者紹介</h4>
+        <div class="reporter-item">
+          <div class="reporter-badge">朝</div>
+          <div><strong>朝霧記者</strong><br><small>エンタメ・雑談全般担当</small></div>
+        </div>
+        <div class="reporter-item">
+          <div class="reporter-badge" style="background:#8b1e24;">鉄</div>
+          <div><strong>黒鉄記者</strong><br><small>ゲーム攻略・耐久戦担当</small></div>
+        </div>
+        <div class="reporter-item">
+          <div class="reporter-badge" style="background:#2c5e4f;">統</div>
+          <div><strong>データ調査班</strong><br><small>YAP統計・流行語分析</small></div>
+        </div>
+      </div>
+    </aside>
+  </main>
+
+  <footer>
+    <div class="footer-inner">
+      <div>
+        <strong>ゆうぎり非公式新聞部（yg-newsportal）</strong><br>
+        本サイトは株式会社viviON『ゆうぎり高校』二次創作ガイドラインに基づき運営される非公式ファンサイトです。
+      </div>
+      <div>
+        免責事項 / プライバシーポリシー / お問い合わせ
+      </div>
+    </div>
+  </footer>
+</body>
+</html>

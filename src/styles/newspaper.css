@@ -1,0 +1,483 @@
+:root {
+  --bg: #faf9f6;
+  --surface: #ffffff;
+  --ink: #1a1a1a;
+  --muted: #5c5c5c;
+  --border: #d4d0c8;
+  --border-strong: #1a1a1a;
+  --accent: #8b1e24;
+  --navy: #1c2e4a;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  background: var(--bg);
+  color: var(--ink);
+  font-family: "Noto Sans JP", "Yu Gothic", sans-serif;
+  line-height: 1.8;
+  overflow-x: clip;
+  max-width: 100%;
+}
+
+.container > *,
+.lead-grid > *,
+.article-grid > * {
+  min-width: 0;
+}
+
+.serif {
+  font-family: "Shippori Mincho", "Yu Mincho", "Hiragino Mincho ProN", serif;
+}
+
+a {
+  color: inherit;
+}
+
+/* 免責トップバー */
+.disclaimer-bar {
+  background: #1a1a1a;
+  color: #e5e5e5;
+  font-size: 12px;
+  text-align: center;
+  padding: 6px 16px;
+  letter-spacing: 0.03em;
+}
+.disclaimer-bar strong {
+  color: #f5c542;
+}
+
+/* ステージングプレビュー通知（DEV時のみ） */
+.stg-banner {
+  background: #fff3cd;
+  color: #664d03;
+  border-bottom: 1px solid #ffecb5;
+  font-size: 12px;
+  text-align: center;
+  padding: 6px 16px;
+  font-weight: 700;
+}
+
+/* ヘッダー（題字） */
+.masthead {
+  background: var(--surface);
+  border-bottom: 3px double var(--border-strong);
+  padding: 18px 20px 12px;
+}
+.masthead-inner {
+  max-width: 1120px;
+  margin: 0 auto;
+}
+.masthead-meta {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
+  color: var(--muted);
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 6px;
+  margin-bottom: 14px;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.masthead-title-row {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.paper-title-link {
+  text-decoration: none;
+}
+.paper-title {
+  font-size: clamp(28px, 4vw, 44px);
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  line-height: 1.1;
+}
+.paper-sub {
+  font-size: 12px;
+  color: var(--accent);
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  margin-bottom: 4px;
+}
+.masthead-edition {
+  text-align: right;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+/* ナビゲーション */
+.nav {
+  background: var(--surface);
+  border-bottom: 1px solid var(--border-strong);
+}
+.nav-inner {
+  max-width: 1120px;
+  margin: 0 auto;
+  display: flex;
+  gap: 24px;
+  padding: 10px 20px;
+  overflow-x: auto;
+  font-size: 14px;
+  font-weight: 700;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.nav-inner::-webkit-scrollbar {
+  display: none;
+}
+.nav a {
+  color: var(--ink);
+  text-decoration: none;
+  white-space: nowrap;
+  padding-bottom: 2px;
+  border-bottom: 2px solid transparent;
+}
+.nav a.active,
+.nav a:hover {
+  color: var(--accent);
+  border-bottom-color: var(--accent);
+}
+
+/* コンテナ */
+.container {
+  max-width: 1120px;
+  margin: 24px auto;
+  padding: 0 20px;
+  display: grid;
+  grid-template-columns: 1fr 320px;
+  gap: 28px;
+}
+.container-single {
+  max-width: 860px;
+  margin: 24px auto;
+  padding: 0 20px;
+}
+@media (max-width: 900px) {
+  .container {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* トップ一面記事 */
+.lead-story {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-top: 4px solid var(--ink);
+  padding: 24px;
+  margin-bottom: 24px;
+}
+.kicker {
+  display: inline-block;
+  background: var(--accent);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 8px;
+  letter-spacing: 0.08em;
+  margin-bottom: 10px;
+}
+.lead-headline {
+  font-size: clamp(24px, 3vw, 34px);
+  font-weight: 800;
+  line-height: 1.3;
+  margin-bottom: 12px;
+}
+.lead-headline a {
+  text-decoration: none;
+}
+.lead-headline a:hover {
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
+}
+.byline {
+  font-size: 12px;
+  color: var(--muted);
+  border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+  padding: 6px 0;
+  margin-bottom: 18px;
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.lead-grid {
+  display: grid;
+  grid-template-columns: 1.15fr 1fr;
+  gap: 20px;
+  align-items: start;
+}
+@media (max-width: 680px) {
+  .lead-grid {
+    grid-template-columns: 1fr;
+  }
+}
+.lead-body p {
+  font-size: 15px;
+  margin-bottom: 12px;
+  text-align: justify;
+}
+.read-more {
+  display: inline-block;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--accent);
+  text-decoration: none;
+  border-bottom: 1px solid var(--accent);
+  margin-top: 4px;
+}
+
+/* YouTube 埋め込み */
+.yt-wrap {
+  border: 1px solid var(--border);
+  background: #000;
+  aspect-ratio: 16 / 9;
+  width: 100%;
+}
+.yt-wrap iframe {
+  width: 100%;
+  height: 100%;
+  border: 0;
+  display: block;
+}
+.embed-caption {
+  font-size: 12px;
+  color: var(--muted);
+  margin-top: 6px;
+  border-left: 3px solid var(--border-strong);
+  padding-left: 8px;
+  overflow-wrap: anywhere;
+}
+
+/* 記事一覧（2段組） */
+.section-head {
+  font-size: 18px;
+  font-weight: 800;
+  border-bottom: 2px solid var(--ink);
+  padding-bottom: 6px;
+  margin-bottom: 16px;
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+}
+.section-head span.en {
+  font-size: 12px;
+  color: var(--muted);
+  font-weight: 400;
+}
+
+.article-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 18px;
+}
+@media (max-width: 680px) {
+  .article-grid {
+    grid-template-columns: 1fr;
+  }
+}
+.article-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+.article-card .cat {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--navy);
+  margin-bottom: 6px;
+}
+.article-card h3 {
+  font-size: 18px;
+  line-height: 1.4;
+  margin-bottom: 8px;
+}
+.article-card h3 a {
+  text-decoration: none;
+}
+.article-card h3 a:hover {
+  color: var(--accent);
+}
+.article-card p {
+  font-size: 13px;
+  color: var(--muted);
+  margin-bottom: 12px;
+}
+.article-card .meta {
+  font-size: 11px;
+  color: var(--muted);
+  border-top: 1px dotted var(--border);
+  padding-top: 8px;
+  display: flex;
+  justify-content: space-between;
+}
+
+/* サイドバー */
+.sidebar-box {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  padding: 18px;
+  margin-bottom: 20px;
+}
+.sidebar-box h4 {
+  font-size: 15px;
+  font-weight: 800;
+  border-bottom: 2px solid var(--ink);
+  padding-bottom: 6px;
+  margin-bottom: 12px;
+}
+.column-box {
+  background: #f5f2ea;
+  border: 1px solid #c9c2b2;
+}
+.column-box p {
+  font-size: 13px;
+  text-align: justify;
+}
+.ranking-list {
+  list-style: none;
+}
+.ranking-list li {
+  border-bottom: 1px dotted var(--border);
+  padding: 8px 0;
+  font-size: 13px;
+  display: flex;
+  gap: 10px;
+}
+.ranking-list li:last-child {
+  border-bottom: none;
+}
+.ranking-list a {
+  text-decoration: none;
+}
+.ranking-list a:hover {
+  text-decoration: underline;
+}
+.rank-num {
+  font-family: "Shippori Mincho", serif;
+  font-weight: 800;
+  font-size: 16px;
+  color: var(--accent);
+  min-width: 18px;
+}
+.reporter-item {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  padding: 8px 0;
+  border-bottom: 1px dotted var(--border);
+  font-size: 13px;
+}
+.reporter-item:last-child {
+  border-bottom: none;
+}
+.reporter-badge {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: var(--navy);
+  color: #fff;
+  display: grid;
+  place-items: center;
+  font-weight: 700;
+  font-size: 13px;
+  flex-shrink: 0;
+}
+
+/* 記事詳細 */
+.article-sheet {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-top: 4px solid var(--ink);
+  padding: 32px;
+}
+@media (max-width: 680px) {
+  .article-sheet {
+    padding: 20px;
+  }
+}
+.article-title {
+  font-size: clamp(24px, 3.2vw, 34px);
+  font-weight: 800;
+  line-height: 1.35;
+  margin-bottom: 14px;
+}
+.article-lead-box {
+  font-weight: 500;
+  font-size: 16px;
+  background: #f7f5f0;
+  border-left: 4px solid var(--ink);
+  padding: 14px 18px;
+  margin-bottom: 22px;
+}
+.article-body {
+  font-size: 16px;
+  line-height: 1.9;
+}
+.article-body h2 {
+  font-family: "Shippori Mincho", serif;
+  font-size: 22px;
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 4px;
+  margin: 28px 0 12px;
+}
+.article-body p {
+  margin-bottom: 16px;
+  text-align: justify;
+}
+.article-body blockquote {
+  border-left: 3px solid var(--accent);
+  padding-left: 14px;
+  color: var(--muted);
+  margin: 16px 0;
+}
+.article-credit-box {
+  margin-top: 32px;
+  padding: 16px;
+  background: #f5f2ea;
+  border: 1px solid var(--border);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.article-credit-box a {
+  color: var(--navy);
+  font-weight: 700;
+}
+
+footer {
+  background: #1a1a1a;
+  color: #ccc;
+  padding: 28px 20px;
+  margin-top: 48px;
+  font-size: 12px;
+}
+.footer-inner {
+  max-width: 1120px;
+  margin: 0 auto;
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+.footer-links {
+  display: flex;
+  gap: 16px;
+}
+.footer-links a {
+  color: #e5e5e5;
+  text-decoration: none;
+}
+.footer-links a:hover {
+  text-decoration: underline;
+}

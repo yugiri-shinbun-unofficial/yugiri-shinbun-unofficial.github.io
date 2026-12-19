@@ -1,0 +1,86 @@
+---
+import { render } from 'astro:content';
+import NewspaperLayout from '../../layouts/NewspaperLayout.astro';
+import YouTubeEmbed from '../../components/YouTubeEmbed.astro';
+import { getAllArticles, formatJpDate } from '../../utils/articles';
+import { getReporter } from '../../data/reporters';
+import { GAS_PV_ENDPOINT } from '../../data/site_config';
+
+export async function getStaticPaths() {
+  const articles = await getAllArticles();
+  return articles.map((article) => ({
+    params: { slug: article.id },
+    props: { article },
+  }));
+}
+
+const { article } = Astro.props;
+const { Content } = await render(article);
+const reporter = getReporter(article.data.reporter);
+---
+
+<NewspaperLayout
+  title={article.data.title}
+  description={article.data.lead}
+  ogImage={`/og/${article.id}.png`}
+  activeNav={article.data.category}
+>
+  <main class="container-single">
+    <article class="article-sheet">
+      <span class="kicker">
+        {article.isDraft ? '[下書きプレビュー] ' : ''}{article.data.category}｜{article.data.targetMember}
+      </span>
+      <h1 class="article-title serif">{article.data.title}</h1>
+      <div class="byline">
+        <span>執筆：{reporter.name}（{reporter.role}）</span>
+        <span>発行日：{formatJpDate(article.data.publishedAt)}</span>
+      </div>
+
+      <div class="article-lead-box">{article.data.lead}</div>
+
+      {article.data.youtubeId && (
+        <div style="margin-bottom:24px;">
+          <YouTubeEmbed
+            videoId={article.data.youtubeId}
+            startSec={article.data.youtubeStartSec}
+            title={article.data.sourceTitle}
+            sourceUrl={article.data.sourceUrl}
+          />
+        </div>
+      )}
+
+      <div class="article-body">
+        <Content />
+      </div>
+
+      <div class="article-credit-box">
+        <p style="margin-bottom:6px;">
+          ※本記事は公開配信の内容・統計をもとに構成した<strong>非公式のファン記事（パロディ・レポート）</strong>であり、株式会社viviONおよび『ゆうぎり高校』公式とは一切関係ありません。
+        </p>
+        {article.data.sourceUrl && (
+          <p>
+            元配信：<a href={article.data.sourceUrl} target="_blank" rel="noopener noreferrer">
+              {article.data.sourceTitle ?? article.data.sourceUrl}
+            </a>
+          </p>
+        )}
+      </div>
+    </article>
+  </main>
+
+  {GAS_PV_ENDPOINT && !article.isDraft && (
+    <script define:vars={{ endpoint: GAS_PV_ENDPOINT, slug: article.id, title: article.data.title }}>
+      try {
+        const key = `pv_sent_${slug}`;
+        if (!sessionStorage.getItem(key)) {
+          fetch(endpoint, {
+            method: 'POST',
+            mode: 'no-cors',
+            body: JSON.stringify({ slug, title }),
+          }).catch(() => {});
+          sessionStorage.setItem(key, '1');
+        }
+      } catch {}
+    </script>
+  )}
+</NewspaperLayout>

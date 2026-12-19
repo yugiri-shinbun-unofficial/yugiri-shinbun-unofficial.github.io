@@ -1,0 +1,69 @@
+---
+import NewspaperLayout from '../layouts/NewspaperLayout.astro';
+import { getReporter } from '../data/reporters';
+import { getAllArticles, formatShortDate, getActiveReporterIds } from '../utils/articles';
+
+const articles = await getAllArticles();
+const activeIds = Array.from(getActiveReporterIds(articles));
+const activeReporters = activeIds.map((id) => getReporter(id));
+---
+
+<NewspaperLayout title="担当記者一覧" activeNav="reporters">
+  <main class="container-single">
+    <div class="section-head serif">
+      <span>編集部・担当記者一覧</span>
+      <span class="en">EDITORIAL STAFF</span>
+    </div>
+
+    {activeReporters.length === 0 ? (
+      <div class="article-sheet">
+        <p>現在公開されている担当記者の記事はありません。</p>
+      </div>
+    ) : (
+      <div style="display:flex; flex-direction:column; gap:18px;">
+        {activeReporters.map((rep) => {
+          const written = articles.filter((a) => a.data.reporter === rep.id);
+          return (
+            <section class="article-sheet" style="padding:22px;">
+              <div style="display:flex; gap:14px; align-items:center; margin-bottom:12px;">
+                {rep.avatarUrl ? (
+                  <img
+                    src={rep.avatarUrl}
+                    alt={rep.name}
+                    class="reporter-badge"
+                    style="width:46px;height:46px;object-fit:cover;"
+                  />
+                ) : (
+                  <div class="reporter-badge" style={`width:46px;height:46px;font-size:18px;background:${rep.badgeColor};`}>
+                    {rep.badge}
+                  </div>
+                )}
+                <div>
+                  <h2 class="serif" style="font-size:20px;">{rep.name}</h2>
+                  <div style="font-size:12px; color:var(--accent); font-weight:700;">{rep.role}</div>
+                </div>
+              </div>
+              <p style="font-size:14px; margin-bottom:14px;">{rep.bio}</p>
+
+              <div style="border-top:1px dotted var(--border); padding-top:10px;">
+                <div style="font-size:12px; color:var(--muted); margin-bottom:6px; font-weight:700;">
+                  担当記事（{written.length}件）
+                </div>
+                <ul style="list-style:none; font-size:14px;">
+                  {written.slice(0, 5).map((a) => (
+                    <li style="margin-bottom:4px;">
+                      <span style="color:var(--muted); font-size:12px; margin-right:8px;">
+                        {formatShortDate(a.data.publishedAt)}
+                      </span>
+                      <a href={`/news/${a.id}`}>{a.data.title}</a>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            </section>
+          );
+        })}
+      </div>
+    )}
+  </main>
+</NewspaperLayout>

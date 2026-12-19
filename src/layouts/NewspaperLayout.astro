@@ -1,0 +1,113 @@
+---
+import '../styles/newspaper.css';
+import '@fontsource/shippori-mincho/500.css';
+import '@fontsource/shippori-mincho/700.css';
+import '@fontsource/shippori-mincho/800.css';
+import '@fontsource/noto-sans-jp/400.css';
+import '@fontsource/noto-sans-jp/500.css';
+import '@fontsource/noto-sans-jp/700.css';
+import { getAllArticles, getActiveCategories, getActiveReporterIds } from '../utils/articles';
+
+interface Props {
+  title?: string;
+  description?: string;
+  ogImage?: string;
+  activeNav?: string;
+}
+
+const {
+  title = 'ゆうぎり非公式新聞部',
+  description = '『ゆうぎり高校』の公開配信・統計データをもとにした非公式ファンメディア・パロディ新聞サイトです。',
+  ogImage,
+  activeNav = 'top',
+} = Astro.props;
+
+const fullTitle = title === 'ゆうぎり非公式新聞部' ? title : `${title} | ゆうぎり非公式新聞部`;
+const isDev = import.meta.env.DEV;
+const today = new Date();
+const weekdays = ['日', '月', '火', '水', '木', '金', '土'];
+const todayStr = `${today.getFullYear()}年${today.getMonth() + 1}月${today.getDate()}日（${weekdays[today.getDay()]}曜日）`;
+const ogUrl = ogImage ? new URL(ogImage, Astro.site ?? Astro.url).toString() : undefined;
+const allArticles = await getAllArticles();
+const activeCategories = getActiveCategories(allArticles);
+const hasMultipleReporters = getActiveReporterIds(allArticles).size >= 2;
+---
+
+<!DOCTYPE html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>{fullTitle}</title>
+    <meta name="description" content={description} />
+    <meta property="og:type" content="article" />
+    <meta property="og:title" content={fullTitle} />
+    <meta property="og:description" content={description} />
+    {ogUrl && <meta property="og:image" content={ogUrl} />}
+    <meta name="twitter:card" content={ogUrl ? 'summary_large_image' : 'summary'} />
+    <meta name="twitter:title" content={fullTitle} />
+    <meta name="twitter:description" content={description} />
+    {ogUrl && <meta name="twitter:image" content={ogUrl} />}
+  </head>
+  <body>
+    <div class="disclaimer-bar">
+      <strong>【非公式ファンサイト】</strong> 当サイトは有志による非公式のパロディ・ニュースサイトであり、株式会社viviONおよび『ゆうぎり高校』公式とは一切関係ありません。
+    </div>
+
+    {isDev && (
+      <div class="stg-banner">
+        [STG プレビューモード] ローカル開発環境のため、承認待ちドラフト（src/content/drafts/）も表示されています。本番ビルドには含まれません。
+      </div>
+    )}
+
+    <header class="masthead">
+      <div class="masthead-inner">
+        <div class="masthead-meta">
+          <span>{todayStr}</span>
+          <span>ゆうぎり高校 二次創作ガイドライン準拠（非公式）</span>
+        </div>
+        <div class="masthead-title-row">
+          <div>
+            <div class="paper-sub">THE YUGIRI UNOFFICIAL CHRONICLE</div>
+            <a href="/" class="paper-title-link">
+              <h1 class="paper-title serif">ゆうぎり非公式新聞部</h1>
+            </a>
+          </div>
+          <div class="masthead-edition">
+            <div>日刊デジタル版</div>
+            <div>発行：ゆうぎり非公式新聞部</div>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <nav class="nav" aria-label="主要カテゴリ">
+      <div class="nav-inner">
+        <a href="/" class={activeNav === 'top' ? 'active' : ''}>一面・総合</a>
+        {activeCategories.map((cat) => (
+          <a href={`/category/${cat}`} class={activeNav === cat ? 'active' : ''}>{cat}</a>
+        ))}
+        {hasMultipleReporters && (
+          <a href="/reporters" class={activeNav === 'reporters' ? 'active' : ''}>担当記者</a>
+        )}
+        <a href="/about" class={activeNav === 'about' ? 'active' : ''}>免責・運営方針</a>
+      </div>
+    </nav>
+
+    <slot />
+
+    <footer>
+      <div class="footer-inner">
+        <div>
+          <strong>ゆうぎり非公式新聞部（yg-newsportal）</strong><br />
+          本サイトは株式会社viviON『ゆうぎり高校』二次創作ガイドラインに基づき運営される非公式ファンサイトです。
+        </div>
+        <div class="footer-links">
+          <a href="/about">免責事項・運営方針</a>
+          {hasMultipleReporters && <a href="/reporters">担当記者一覧</a>}
+          <a href="https://vhs-city.com/yugirihighschool/guidelines/fanfic/" target="_blank" rel="noopener noreferrer">公式二次創作ガイドライン</a>
+        </div>
+      </div>
+    </footer>
+  </body>
+</html>

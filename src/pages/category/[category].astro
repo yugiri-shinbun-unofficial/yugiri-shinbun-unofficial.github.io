@@ -1,0 +1,54 @@
+---
+import NewspaperLayout from '../../layouts/NewspaperLayout.astro';
+import { CATEGORIES, getAllArticles, formatShortDate } from '../../utils/articles';
+import { getReporter } from '../../data/reporters';
+
+export async function getStaticPaths() {
+  return CATEGORIES.map((category) => ({
+    params: { category },
+    props: { category },
+  }));
+}
+
+const { category } = Astro.props;
+const allArticles = await getAllArticles();
+const filtered = allArticles.filter((a) => a.data.category === category);
+---
+
+<NewspaperLayout title={category} activeNav={category}>
+  <main class="container-single">
+    <div class="section-head serif">
+      <span>カテゴリ：{category}</span>
+      <span class="en">{filtered.length} 件の記事</span>
+    </div>
+
+    {filtered.length === 0 ? (
+      <div class="article-sheet">
+        <p>このカテゴリの記事はまだ掲載されていません。</p>
+      </div>
+    ) : (
+      <div class="article-grid">
+        {filtered.map((article) => {
+          const rep = getReporter(article.data.reporter);
+          return (
+            <article class="article-card">
+              <div>
+                <div class="cat">
+                  {article.isDraft ? '【下書き】' : ''}{article.data.targetMember}
+                </div>
+                <h3 class="serif">
+                  <a href={`/news/${article.id}`}>{article.data.title}</a>
+                </h3>
+                <p>{article.data.lead}</p>
+              </div>
+              <div class="meta">
+                <span>執筆：{rep.name}</span>
+                <span>{formatShortDate(article.data.publishedAt)}</span>
+              </div>
+            </article>
+          );
+        })}
+      </div>
+    )}
+  </main>
+</NewspaperLayout>

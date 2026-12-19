@@ -1,0 +1,326 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>案C：エンタメ・スポーツ紙／総合ポータル風 | ゆうぎり非公式新聞部</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@500;700;900&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #f1f2f4;
+      --surface: #ffffff;
+      --ink: #111827;
+      --muted: #6b7280;
+      --border: #e5e7eb;
+      --breaking: #dc2626;
+      --shanon: #ea5457;
+      --help: #22c55e;
+      --lily: #ec4899;
+      --terasu: #eab308;
+      --meina: #a855f7;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: var(--bg);
+      color: var(--ink);
+      font-family: "Noto Sans JP", sans-serif;
+      line-height: 1.6;
+    }
+
+    .disclaimer {
+      background: #111827;
+      color: #f9fafb;
+      font-size: 12px;
+      text-align: center;
+      padding: 6px 12px;
+    }
+    .disclaimer b { color: #fbbf24; }
+
+    header {
+      background: var(--surface);
+      border-bottom: 3px solid var(--breaking);
+    }
+    .header-top {
+      max-width: 1140px;
+      margin: 0 auto;
+      padding: 16px 20px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+    .logo-title {
+      font-size: 28px;
+      font-weight: 900;
+      letter-spacing: -0.02em;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .logo-badge {
+      background: var(--breaking);
+      color: #fff;
+      font-size: 12px;
+      padding: 3px 8px;
+      border-radius: 4px;
+    }
+    .ticker {
+      background: #fef2f2;
+      border-top: 1px solid #fecaca;
+      padding: 8px 20px;
+      font-size: 13px;
+    }
+    .ticker-inner {
+      max-width: 1140px;
+      margin: 0 auto;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .ticker-tag {
+      background: var(--breaking);
+      color: #fff;
+      font-size: 11px;
+      font-weight: 900;
+      padding: 2px 8px;
+      border-radius: 3px;
+      flex-shrink: 0;
+    }
+
+    /* メンバー別フィルターバー */
+    .member-bar {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+    }
+    .member-bar-inner {
+      max-width: 1140px;
+      margin: 0 auto;
+      padding: 10px 20px;
+      display: flex;
+      gap: 8px;
+      overflow-x: auto;
+    }
+    .m-pill {
+      font-size: 12px;
+      font-weight: 700;
+      padding: 5px 12px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: #fff;
+      white-space: nowrap;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .dot { width: 8px; height: 8px; border-radius: 50%; }
+
+    .container {
+      max-width: 1140px;
+      margin: 20px auto;
+      padding: 0 20px;
+      display: grid;
+      grid-template-columns: 1fr 300px;
+      gap: 22px;
+    }
+    @media (max-width: 880px) {
+      .container { grid-template-columns: 1fr; }
+    }
+
+    .main-flash {
+      background: var(--surface);
+      border-radius: 8px;
+      padding: 22px;
+      border-left: 6px solid var(--shanon);
+      box-shadow: 0 1px 3px rgba(0,0,0,0.06);
+      margin-bottom: 20px;
+    }
+    .flash-meta {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      margin-bottom: 10px;
+      font-size: 12px;
+    }
+    .badge-cat {
+      background: var(--shanon);
+      color: #fff;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 4px;
+    }
+    .main-flash h1 {
+      font-size: clamp(22px, 3vw, 30px);
+      font-weight: 900;
+      line-height: 1.3;
+      margin-bottom: 12px;
+    }
+    .yt-placeholder {
+      background: #18181b;
+      color: #e4e4e7;
+      border-radius: 6px;
+      padding: 28px 16px;
+      text-align: center;
+      margin: 14px 0;
+      font-size: 13px;
+    }
+
+    .news-list {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .news-item {
+      background: var(--surface);
+      border-radius: 8px;
+      padding: 16px;
+      box-shadow: 0 1px 2px rgba(0,0,0,0.05);
+      display: flex;
+      justify-content: space-between;
+      gap: 16px;
+      border-left: 4px solid #9ca3af;
+    }
+    .news-item h3 {
+      font-size: 17px;
+      font-weight: 700;
+      margin: 4px 0 6px;
+    }
+    .news-item p { font-size: 13px; color: var(--muted); }
+    .news-item .foot {
+      font-size: 11px;
+      color: var(--muted);
+      margin-top: 8px;
+    }
+
+    .side-box {
+      background: var(--surface);
+      border-radius: 8px;
+      padding: 16px;
+      box-shadow: 0 1px 2px rgba(0,0,0,0.05);
+      margin-bottom: 16px;
+    }
+    .side-box h4 {
+      font-size: 14px;
+      font-weight: 900;
+      border-left: 4px solid var(--breaking);
+      padding-left: 8px;
+      margin-bottom: 12px;
+    }
+    .hot-word {
+      display: inline-block;
+      background: #f3f4f6;
+      padding: 4px 10px;
+      border-radius: 4px;
+      font-size: 12px;
+      font-weight: 700;
+      margin: 0 4px 6px 0;
+    }
+
+    footer {
+      text-align: center;
+      padding: 24px 16px;
+      font-size: 12px;
+      color: var(--muted);
+    }
+  </style>
+</head>
+<body>
+  <div class="disclaimer">
+    <b>非公式ファンサイト</b>：株式会社viviONおよび『ゆうぎり高校』公式とは一切関係ありません。
+  </div>
+
+  <header>
+    <div class="header-top">
+      <div class="logo-title">
+        <span>ゆうぎり非公式新聞部</span>
+        <span class="logo-badge">非公式ポータル</span>
+      </div>
+      <div style="font-size:12px; color:var(--muted);">毎日更新目標｜担当記者による配信レポート＆パロディ新聞</div>
+    </div>
+    <div class="ticker">
+      <div class="ticker-inner">
+        <span class="ticker-tag">速報</span>
+        <span>【12/18】深夜の雑談枠で「エレベーター論争」が2時間超え　コメント熱量は通常の3.2倍を記録</span>
+      </div>
+    </div>
+  </header>
+
+  <div class="member-bar">
+    <div class="member-bar-inner">
+      <div class="m-pill" style="background:#111827;color:#fff;">すべて</div>
+      <div class="m-pill"><span class="dot" style="background:var(--shanon);"></span>篠崎シャノン</div>
+      <div class="m-pill"><span class="dot" style="background:var(--help);"></span>LN_へるぷ</div>
+      <div class="m-pill"><span class="dot" style="background:var(--lily);"></span>宮霧りりい</div>
+      <div class="m-pill"><span class="dot" style="background:var(--terasu);"></span>天羅洲テラス</div>
+      <div class="m-pill"><span class="dot" style="background:var(--meina);"></span>運命メイナ</div>
+    </div>
+  </div>
+
+  <main class="container">
+    <div>
+      <article class="main-flash">
+        <div class="flash-meta">
+          <span class="badge-cat">篠崎シャノン担当</span>
+          <span style="color:var(--muted);">2026/12/18 ・ 執筆：エンタメ担当 朝霧記者</span>
+        </div>
+        <h1>深夜のエレベーター談義が異例の2時間超え！視聴者も巻き込んだ「閉ボタン」論争の行方</h1>
+        <p style="font-size:14px;">何気ない雑談から始まった議論が、コメント欄の熱狂とともに深夜のロングラン企画へ発展。本人も納得の（？）結末とは。</p>
+        <div class="yt-placeholder">
+          ▶ YouTube 公式アーカイブ埋め込み（00:45:12〜）<br>
+          <small style="color:#a1a1aa;">※元配信タイトル・URLを明記し公式プレイヤーで再生</small>
+        </div>
+      </article>
+
+      <div class="news-list">
+        <article class="news-item" style="border-left-color:var(--meina);">
+          <div>
+            <span style="font-size:11px;font-weight:700;color:var(--meina);">運命メイナ担当｜ゲーム</span>
+            <h3>「あと1回だけ」が午前3時まで続いた夜！高難度ステージ攻略にみる驚異の粘り腰</h3>
+            <p>1時間予定だった配信が気づけば深夜の耐久戦に。終盤の集中力とリスナーからの熱い声援をレポート。</p>
+            <div class="foot">執筆：ゲーム担当・黒鉄記者 / 2026/12/17</div>
+          </div>
+        </article>
+
+        <article class="news-item" style="border-left-color:var(--terasu);">
+          <div>
+            <span style="font-size:11px;font-weight:700;color:var(--terasu);">天羅洲テラス担当｜エンタメ</span>
+            <h3>朝活枠で飛び出した「〇〇は実質サラダ」説にリスナー騒然</h3>
+            <p>清々しい朝の空気の中で放たれたパワーワードにより、SNS上で朝食報告が相次ぐ事態に。</p>
+            <div class="foot">執筆：テラス番・日向記者 / 2026/12/16</div>
+          </div>
+        </article>
+
+        <article class="news-item" style="border-left-color:var(--lily);">
+          <div>
+            <span style="font-size:11px;font-weight:700;color:var(--lily);">データ調査班｜統計</span>
+            <h3>12月前半の配信頻出ワード集計！「草」を抑えて急浮上した流行語を発表</h3>
+            <p>公開アーカイブの字幕・全体コメント傾向から、今月もっとも配信を賑わせたキーワードをランキング化。</p>
+            <div class="foot">執筆：データ調査班 / 2026/12/15</div>
+          </div>
+        </article>
+      </div>
+    </div>
+
+    <aside>
+      <div class="side-box">
+        <h4>今週の急上昇ワード（YAP集計）</h4>
+        <span class="hot-word">#エレベーター論争</span>
+        <span class="hot-word">#あと1回だけ</span>
+        <span class="hot-word">#実質サラダ</span>
+        <span class="hot-word">#3秒フラグ回収</span>
+        <span class="hot-word">#深夜のテンション</span>
+      </div>
+      <div class="side-box">
+        <h4>編集部について</h4>
+        <p style="font-size:12px; color:var(--muted);">複数の担当記者が公開配信の面白さや統計トピックをお届けする非公式ファンメディアです。個人の特定や収益推定は一切行いません。</p>
+      </div>
+    </aside>
+  </main>
+
+  <footer>
+    © ゆうぎり非公式新聞部（非公式ファンサイト / 公式とは無関係）
+  </footer>
+</body>
+</html>

@@ -1,0 +1,156 @@
+---
+import NewspaperLayout from '../layouts/NewspaperLayout.astro';
+import YouTubeEmbed from '../components/YouTubeEmbed.astro';
+import { getAllArticles, formatShortDate, getActiveReporterIds } from '../utils/articles';
+import { getReporter } from '../data/reporters';
+import editorialNote from '../data/editorial_note.json';
+import { GAS_PV_ENDPOINT } from '../data/site_config';
+
+const articles = await getAllArticles();
+const leadArticle = articles.find((a) => a.data.isLead) ?? articles[0];
+const otherArticles = articles
+  .filter((a) => a.id !== leadArticle?.id)
+  .slice(0, 8);
+const leadReporter = leadArticle ? getReporter(leadArticle.data.reporter) : null;
+const activeReporterIds = Array.from(getActiveReporterIds(articles));
+const activeReporters = activeReporterIds.map((id) => getReporter(id));
+---
+
+<NewspaperLayout activeNav="top">
+  <main class="container">
+    <div>
+      {leadArticle && leadReporter && (
+        <article class="lead-story">
+          <span class="kicker">
+            {leadArticle.isDraft ? '[下書き] ' : ''}一面トップ｜{leadArticle.data.category}
+          </span>
+          <h2 class="lead-headline serif">
+            <a href={`/news/${leadArticle.id}`}>{leadArticle.data.title}</a>
+          </h2>
+          <div class="byline">
+            <span>執筆：{leadReporter.name}（{leadReporter.role}）</span>
+            <span>対象：{leadArticle.data.targetMember} / {formatShortDate(leadArticle.data.publishedAt)}</span>
+          </div>
+          <div class="lead-grid">
+            <div class="lead-body">
+              <p>{leadArticle.data.lead}</p>
+              <a class="read-more" href={`/news/${leadArticle.id}`}>記事全文を読む →</a>
+            </div>
+            <div>
+              {leadArticle.data.youtubeId ? (
+                <YouTubeEmbed
+                  videoId={leadArticle.data.youtubeId}
+                  startSec={leadArticle.data.youtubeStartSec}
+                  title={leadArticle.data.sourceTitle}
+                  sourceUrl={leadArticle.data.sourceUrl}
+                />
+              ) : (
+                <div class="sidebar-box" style="margin-bottom:0;">
+                  <p style="font-size:13px;color:var(--muted);">
+                    元配信：{leadArticle.data.sourceTitle ?? '公開配信アーカイブ'}
+                  </p>
+                </div>
+              )}
+            </div>
+          </div>
+        </article>
+      )}
+
+      <div class="section-head serif">
+        <span>主要記事一覧</span>
+        <span class="en">RECENT REPORTS</span>
+      </div>
+
+      <div class="article-grid">
+        {otherArticles.map((article) => {
+          const rep = getReporter(article.data.reporter);
+          return (
+            <article class="article-card">
+              <div>
+                <div class="cat">
+                  {article.isDraft ? '【下書き】' : ''}{article.data.category}｜{article.data.targetMember}
+                </div>
+                <h3 class="serif">
+                  <a href={`/news/${article.id}`}>{article.data.title}</a>
+                </h3>
+                <p>{article.data.lead}</p>
+              </div>
+              <div class="meta">
+                <span>執筆：{rep.name}</span>
+                <span>{formatShortDate(article.data.publishedAt)}</span>
+              </div>
+            </article>
+          );
+        })}
+      </div>
+    </div>
+
+    <aside>
+      <div class="sidebar-box column-box">
+        <h4 class="serif">{editorialNote.title}</h4>
+        <p>{editorialNote.body}</p>
+      </div>
+
+      <div class="sidebar-box">
+        <h4 class="serif">注目の記事</h4>
+        <ol class="ranking-list" id="popular-ranking-list">
+          {articles.slice(0, 5).map((article, idx) => (
+            <li>
+              <span class="rank-num">{idx + 1}</span>
+              <a href={`/news/${article.id}`}>{article.data.title}</a>
+            </li>
+          ))}
+        </ol>
+      </div>
+
+      {activeReporters.length >= 2 && (
+        <div class="sidebar-box">
+          <h4 class="serif">担当記者紹介</h4>
+          {activeReporters.map((rep) => (
+            <div class="reporter-item">
+              {rep.avatarUrl ? (
+                <img
+                  src={rep.avatarUrl}
+                  alt={rep.name}
+                  class="reporter-badge"
+                  style="object-fit:cover;"
+                />
+              ) : (
+                <div class="reporter-badge" style={`background:${rep.badgeColor};`}>{rep.badge}</div>
+              )}
+              <div>
+                <strong>{rep.name}</strong><br />
+                <small>{rep.role}</small>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </aside>
+  </main>
+
+  {GAS_PV_ENDPOINT && (
+    <script define:vars={{ endpoint: GAS_PV_ENDPOINT }}>
+      fetch(endpoint)
+        .then((r) => r.json())
+        .then((data) => {
+          const list = document.getElementById('popular-ranking-list');
+          if (!list || !Array.isArray(data.top) || data.top.length === 0) return;
+          list.innerHTML = '';
+          data.top.slice(0, 5).forEach((item, idx) => {
+            const li = document.createElement('li');
+            const num = document.createElement('span');
+            num.className = 'rank-num';
+            num.textContent = String(idx + 1);
+            const a = document.createElement('a');
+            a.href = `/news/${encodeURIComponent(item.slug)}`;
+            a.textContent = item.title || item.slug;
+            li.appendChild(num);
+            li.appendChild(a);
+            list.appendChild(li);
+          });
+        })
+        .catch(() => {});
+    </script>
+  )}
+</NewspaperLayout>

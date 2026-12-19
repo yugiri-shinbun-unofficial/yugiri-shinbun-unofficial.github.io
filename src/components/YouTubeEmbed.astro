@@ -1,0 +1,35 @@
+---
+interface Props {
+  videoId: string;
+  startSec?: number;
+  title?: string;
+  sourceUrl?: string;
+}
+
+const { videoId, startSec = 0, title, sourceUrl } = Astro.props;
+const startParam = startSec > 0 ? `?start=${startSec}` : '';
+const embedUrl = `https://www.youtube-nocookie.com/embed/${videoId}${startParam}`;
+---
+
+<div>
+  <div class="yt-wrap">
+    <iframe
+      src={embedUrl}
+      title={title ?? 'YouTube 配信アーカイブ'}
+      allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+      allowfullscreen
+      loading="lazy"
+    ></iframe>
+  </div>
+  {(title || sourceUrl) && (
+    <p class="embed-caption">
+      元配信：
+      {sourceUrl ? (
+        <a href={sourceUrl} target="_blank" rel="noopener noreferrer">{title ?? sourceUrl}</a>
+      ) : (
+        title
+      )}
+      {startSec > 0 && `（再生位置 ${Math.floor(startSec / 60)}分${startSec % 60}秒〜）`}
+    </p>
+  )}
+</div>

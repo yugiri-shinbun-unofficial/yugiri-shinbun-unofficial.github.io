@@ -1,0 +1,25 @@
+# ゆうぎり高校 固有名詞・字幕誤変換対策辞書
+
+members:
+  - official_name: "篠崎シャノン"
+    channel_display: "篠崎シャノン / ゆうぎり高校"
+    common_misrecognitions: ["しのざきしゃのん", "篠崎シャノ", "シャノンちゃん"]
+  - official_name: "LN_へるぷ"
+    channel_display: "LN_へるぷ / ゆうぎり高校"
+    common_misrecognitions: ["えるえぬへるぷ", "ヘルプ", "えるえぬ"]
+  - official_name: "宮霧りりい"
+    channel_display: "宮霧りりい / ゆうぎり高校"
+    common_misrecognitions: ["みやぎりりりい", "宮城りりい", "リリー", "りりぃ"]
+  - official_name: "天羅洲テラス"
+    channel_display: "天羅洲テラス / ゆうぎり高校"
+    common_misrecognitions: ["てらすてらす", "天照テラス", "照らすテラス"]
+  - official_name: "運命メイナ"
+    channel_display: "運命メイナ / ゆうぎり高校"
+    common_misrecognitions: ["うんめいめいな", "さだめめいな", "名な", "メイナ"]
+  - official_name: "ゆうぎり高校"
+    channel_display: "ゆうぎり高校公式"
+    common_misrecognitions: ["夕霧高校", "有霧高校", "湯切り高校", "ユウギリ"]
+
+notes:
+  - "YouTube自動字幕は同音異義語やカタカナ表記ゆれが多いため、同時刻のチャット頻出ワード(frequent_words)と照合して正式表記へ補正すること。"
+  - "確信が持てない固有表現を直接引用する場合は、HTMLコメント <!-- 要確認: 字幕引用 MM:SS --> を付記し、人間による視聴確認を促すこと。"
