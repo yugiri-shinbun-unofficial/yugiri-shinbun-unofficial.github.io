@@ -21,11 +21,13 @@ Studio の「Step 1: 話題抽出プロンプト」等から話題リスト作�
       "start_sec": 120,
       "category": "配信速報 | エンタメ・雑談 | ゲーム・競技 | データ調査 | コラム",
       "summary": "何が起きたか・どんなやり取りがあったかの要約",
-      "appeal": "記事にしたときの面白さ・注目点"
+      "appeal": "記事にしたときの面白さ・注目点",
+      "recommended": true
     }
   ]
 }
 ```
+（※`recommended` は、告知・重要発表・特に面白い名場面など記事化を強くおすすめする話題に `true`、それ以外は `false` を設定すること）
 
 ## Step 2: 記事執筆モード（`src/content/drafts/` 生成）
 1. 対象の中間JSON（`.yap_cache/exported/<video_id>.json`）を読み込む。

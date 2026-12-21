@@ -603,6 +603,7 @@ const HTML_UI = `<!DOCTYPE html>
           <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap; border-top:1px solid var(--border); padding-top:10px;">
             <button type="button" class="btn-sub" onclick="toggleAllTopics(true)">全選択</button>
             <button type="button" class="btn-sub" onclick="toggleAllTopics(false)">全解除</button>
+            <button type="button" class="btn-sub" onclick="selectRecommendedTopics()">おすすめのみ選択</button>
             <select id="yap-write-mode" style="width:auto;">
               <option value="separate">話題ごとに個別記事を作成</option>
               <option value="combined">選択した話題を1本の記事にまとめる</option>
@@ -862,12 +863,14 @@ const HTML_UI = `<!DOCTYPE html>
         return;
       }
       currentTopics.forEach((t, idx) => {
+        const isRec = Boolean(t.recommended);
         const row = document.createElement('label');
-        row.style = 'display:flex; align-items:flex-start; gap:8px; padding:8px 10px; background:#fff; border:1px solid var(--border); border-radius:4px; margin:0; cursor:pointer; color:var(--ink); font-weight:400;';
+        row.style = 'display:flex; align-items:flex-start; gap:8px; padding:8px 10px; background:' + (isRec ? '#fffbeb' : '#fff') + '; border:1px solid ' + (isRec ? '#f59e0b' : 'var(--border)') + '; border-radius:4px; margin:0; cursor:pointer; color:var(--ink); font-weight:400;';
         row.innerHTML =
-          '<input type="checkbox" class="yap-topic-chk" data-idx="' + idx + '" style="width:auto; margin-top:4px;" />' +
+          '<input type="checkbox" class="yap-topic-chk" data-idx="' + idx + '"' + (isRec ? ' checked' : '') + ' style="width:auto; margin-top:4px;" />' +
           '<div style="flex:1;">' +
             '<div style="font-size:13px; font-weight:700;">' +
+              (isRec ? '<span class="badge" style="background:#fef3c7; color:#92400e;">★おすすめ</span>' : '') +
               '<span class="badge" style="background:#e0e7ff; color:#1e3a8a;">' + (t.category || '話題') + '</span>' +
               '<span style="font-size:11px; color:var(--muted); margin-right:6px;">[' + (t.timestamp || '') + ']</span>' +
               (t.title || '').replace(/</g, '&lt;') +
@@ -880,6 +883,13 @@ const HTML_UI = `<!DOCTYPE html>
 
     function toggleAllTopics(checked) {
       document.querySelectorAll('.yap-topic-chk').forEach(el => { el.checked = checked; });
+    }
+
+    function selectRecommendedTopics() {
+      document.querySelectorAll('.yap-topic-chk').forEach(el => {
+        const t = currentTopics[Number(el.dataset.idx)];
+        el.checked = Boolean(t && t.recommended);
+      });
     }
 
     async function copyTextToClipboard(text, okMsg) {
@@ -896,7 +906,7 @@ const HTML_UI = `<!DOCTYPE html>
       if (!videoId) return;
       const msg =
         '.yap_cache/exported/' + videoId + '.json の timeline_digest と peak_scenes を通読し、記事化できそうな話題リストをすべて抽出して .yap_cache/topics/' + videoId + '.json に保存してください。\\n' +
-        '各話題には id, title, timestamp, start_sec, category, summary, appeal を含めてください。';
+        '各話題には id, title, timestamp, start_sec, category, summary, appeal, recommended (おすすめなら true / それ以外は false) を含めてください。';
       copyTextToClipboard(msg, 'Step 1: 話題抽出プロンプトをコピーしました！');
     }
 
@@ -1310,7 +1320,7 @@ const server = http.createServer(async (req, res) => {
     const vid = path.basename(String(body.videoId || ''));
     const prompt = [
       `.yap_cache/exported/${vid}.json の timeline_digest と peak_scenes を通読し、記事化できそうな話題リストをすべて抽出して .yap_cache/topics/${vid}.json に保存してください。`,
-      '各話題には id, title, timestamp, start_sec, category, summary, appeal を含めてください。',
+      '各話題には id, title, timestamp, start_sec, category, summary, appeal, recommended (記事化をおすすめする重要・面白い話題なら true / それ以外は false) を含めてください。',
       'write-news-article スキル（Step 1）のJSON形式に厳密に従ってください。',
     ].join('\n');
     const r = await runAgyPrompt(prompt);
