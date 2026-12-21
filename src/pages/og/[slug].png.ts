@@ -52,10 +52,16 @@ async function buildProcessedBg(
          <stop offset="22%" stop-color="#faf9f6" stop-opacity="0.35"/>
          <stop offset="52%" stop-color="#faf9f6" stop-opacity="0.92"/>
          <stop offset="100%" stop-color="#faf9f6" stop-opacity="0.98"/>`
-      : `<stop offset="0%" stop-color="#faf9f6" stop-opacity="0.98"/>
-         <stop offset="48%" stop-color="#faf9f6" stop-opacity="0.92"/>
-         <stop offset="78%" stop-color="#faf9f6" stop-opacity="0.35"/>
-         <stop offset="100%" stop-color="#faf9f6" stop-opacity="0.20"/>`;
+      : focus === 'center'
+        ? `<stop offset="0%" stop-color="#faf9f6" stop-opacity="0.50"/>
+           <stop offset="18%" stop-color="#faf9f6" stop-opacity="0.86"/>
+           <stop offset="50%" stop-color="#faf9f6" stop-opacity="0.92"/>
+           <stop offset="82%" stop-color="#faf9f6" stop-opacity="0.86"/>
+           <stop offset="100%" stop-color="#faf9f6" stop-opacity="0.50"/>`
+        : `<stop offset="0%" stop-color="#faf9f6" stop-opacity="0.98"/>
+           <stop offset="48%" stop-color="#faf9f6" stop-opacity="0.92"/>
+           <stop offset="78%" stop-color="#faf9f6" stop-opacity="0.35"/>
+           <stop offset="100%" stop-color="#faf9f6" stop-opacity="0.20"/>`;
 
   const fadeMaskSvg = Buffer.from(`
 <svg width="1200" height="630" xmlns="http://www.w3.org/2000/svg">
@@ -108,6 +114,7 @@ export const GET: APIRoute = async ({ props }) => {
   }
 
   const alignTextRight = Boolean(bgDataUri && focus === 'left');
+  const alignTextCenter = Boolean(bgDataUri && focus === 'center');
 
   const containerStyle: Record<string, unknown> = {
     width: '1200px',
@@ -199,8 +206,8 @@ export const GET: APIRoute = async ({ props }) => {
                 display: 'flex',
                 flexDirection: 'column',
                 justifyContent: 'center',
-                alignSelf: alignTextRight ? 'flex-end' : 'flex-start',
-                width: bgDataUri ? '780px' : '100%',
+                alignSelf: alignTextRight ? 'flex-end' : alignTextCenter ? 'center' : 'flex-start',
+                width: bgDataUri ? (alignTextCenter ? '920px' : '780px') : '100%',
                 flex: 1,
                 gap: '14px',
                 padding: '16px 0',
@@ -214,6 +221,7 @@ export const GET: APIRoute = async ({ props }) => {
                       fontWeight: 800,
                       color: '#1a1a1a',
                       lineHeight: 1.3,
+                      textAlign: alignTextCenter ? 'center' : 'left',
                     },
                     children: article.data.title,
                   },
