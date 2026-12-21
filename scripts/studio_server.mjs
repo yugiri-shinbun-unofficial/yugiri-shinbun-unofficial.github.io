@@ -6,21 +6,28 @@
 
 import http from 'node:http';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
-import { execFile } from 'node:child_process';
+import crypto from 'node:crypto';
+import { execFile, spawn } from 'node:child_process';
 
 const PORT = 4325;
+const SITE_BASE_URL = 'https://yugiri-shinbun-unofficial.github.io';
 const ROOT = process.cwd();
 const DRAFTS_DIR = path.join(ROOT, 'src', 'content', 'drafts');
 const NEWS_DIR = path.join(ROOT, 'src', 'content', 'news');
 const REPORTERS_PATH = path.join(ROOT, 'src', 'data', 'reporters.json');
 const EDITORIAL_NOTE_PATH = path.join(ROOT, 'src', 'data', 'editorial_note.json');
+const SNS_QUEUE_PATH = path.join(ROOT, 'src', 'data', 'sns_queue.json');
 const YAP_EXPORT_DIR = path.join(ROOT, '.yap_cache', 'exported');
+const YAP_TOPICS_DIR = path.join(ROOT, '.yap_cache', 'topics');
 const YAP_EXPORT_SCRIPT = 'c:\\Users\\htlab\\dev\\yg_analyze_portal\\tools\\export_for_newsportal.py';
 const YNP_IMPORT_SCRIPT = path.join(ROOT, 'scripts', 'import_from_yap.py');
+const AGY_RUNNER_SCRIPT = path.join(ROOT, 'scripts', 'run_agy_task.py');
 
 fs.mkdirSync(DRAFTS_DIR, { recursive: true });
 fs.mkdirSync(NEWS_DIR, { recursive: true });
+fs.mkdirSync(YAP_TOPICS_DIR, { recursive: true });
 
 function parseFrontmatter(raw) {
   const clean = raw.replace(/^\uFEFF/, '');
@@ -137,12 +144,209 @@ function runPy(scriptPath, args = []) {
   });
 }
 
+function resolveAgyBin() {
+  if (process.env.AGY_BIN && fs.existsSync(process.env.AGY_BIN)) {
+    return process.env.AGY_BIN;
+  }
+  const localAgy = path.join(process.env.LOCALAPPDATA || '', 'agy', 'bin', 'agy.exe');
+  if (fs.existsSync(localAgy)) {
+    return localAgy;
+  }
+  return 'agy';
+}
+
+function runAgyPrompt(prompt) {
+  const agyBin = resolveAgyBin();
+  return new Promise((resolve) => {
+    const child = spawn(
+      agyBin,
+      ['--mode', 'auto', '--dangerously-skip-permissions', '--print-timeout', '600s', '-p', prompt],
+      {
+        cwd: ROOT,
+        env: { ...process.env, PYTHONIOENCODING: 'utf-8' },
+        stdio: ['ignore', 'pipe', 'pipe'],
+      }
+    );
+    let stdout = '';
+    let stderr = '';
+    let settled = false;
+    child.stdout.on('data', (d) => { stdout += d.toString(); });
+    child.stderr.on('data', (d) => { stderr += d.toString(); });
+    child.on('error', (err) => {
+      if (settled) return;
+      settled = true;
+      if (err.code !== 'ENOENT') {
+        resolve({ ok: false, stdout, stderr: stderr || err.message });
+        return;
+      }
+      const tmpPath = path.join(os.tmpdir(), `yg_agy_prompt_${Date.now()}_${Math.random().toString(36).slice(2)}.txt`);
+      fs.writeFileSync(tmpPath, prompt, 'utf8');
+      execFile(
+        'python',
+        [AGY_RUNNER_SCRIPT, '--prompt-file', tmpPath],
+        { cwd: ROOT, env: { ...process.env, PYTHONIOENCODING: 'utf-8' }, maxBuffer: 10 * 1024 * 1024 },
+        (err2, stdout2, stderr2) => {
+          try { fs.unlinkSync(tmpPath); } catch {}
+          resolve({ ok: !err2, stdout: stdout2 || '', stderr: stderr2 || '' });
+        }
+      );
+    });
+    child.on('close', (code) => {
+      if (settled) return;
+      settled = true;
+      resolve({ ok: code === 0, stdout, stderr });
+    });
+  });
+}
+
+function truncateForTweet(text, maxLen) {
+  const s = String(text || '').replace(/\s+/g, ' ').trim();
+  if (s.length <= maxLen) return s;
+  return s.slice(0, Math.max(0, maxLen - 1)) + '…';
+}
+
+function buildTweetPatterns(slug, data) {
+  const url = `${SITE_BASE_URL}/news/${encodeURIComponent(slug)}`;
+  const title = String(data.title || slug);
+  const lead = String(data.lead || '');
+  const category = String(data.category || '配信速報');
+  const member = String(data.targetMember || 'ゆうぎり高校');
+  const footer = `\n${url}\n#ゆうぎり高校非公式新聞部 #ゆうぎり高校`;
+
+  // XではURLは一律23文字換算、日本語は1文字2ウェイト(最大280ウェイト≒日本語140文字)
+  const p1Head = `【非公式・${category}】${truncateForTweet(title, 68)}`;
+  const p2Head = `【非公式】${member}の話題を記事にまとめました📰\n${truncateForTweet(title, 58)}`;
+  const p3Head = `【非公式ファン新聞】${truncateForTweet(lead || title, 64)}`;
+
+  return [
+    { label: '①速報風', text: `${p1Head}${footer}` },
+    { label: '②記者の一言風', text: `${p2Head}${footer}` },
+    { label: '③見どころ紹介風', text: `${p3Head}${footer}` },
+  ];
+}
+
+function enqueueSnsForArticle(slug, data) {
+  const queue = readJson(SNS_QUEUE_PATH, []);
+  const patterns = buildTweetPatterns(slug, data);
+  const url = `${SITE_BASE_URL}/news/${encodeURIComponent(slug)}`;
+  const existing = queue.find((item) => item.slug === slug && item.status === 'pending');
+
+  if (existing) {
+    existing.title = data.title || slug;
+    existing.category = data.category || '';
+    existing.targetMember = data.targetMember || 'ゆうぎり高校';
+    existing.url = url;
+    existing.patterns = patterns;
+    fs.writeFileSync(SNS_QUEUE_PATH, JSON.stringify(queue, null, 2) + '\n', 'utf8');
+    return existing;
+  }
+
+  const item = {
+    id: `${slug}-${Date.now()}`,
+    slug,
+    title: data.title || slug,
+    url,
+    category: data.category || '',
+    targetMember: data.targetMember || 'ゆうぎり高校',
+    patterns,
+    text: patterns[0].text,
+    status: 'pending',
+    createdAt: new Date().toISOString(),
+    postedAt: null,
+    postUrl: '',
+  };
+  queue.unshift(item);
+  fs.writeFileSync(SNS_QUEUE_PATH, JSON.stringify(queue, null, 2) + '\n', 'utf8');
+  return item;
+}
+
+async function generateSnsViaAgy(slug, itemId) {
+  const safeSlug = path.basename(String(slug || ''));
+  const articlePath = path.join(NEWS_DIR, `${safeSlug}.md`);
+  if (!fs.existsSync(articlePath)) {
+    return { ok: false, log: '公開記事が見つかりません: ' + articlePath };
+  }
+  const articleUrl = `${SITE_BASE_URL}/news/${encodeURIComponent(safeSlug)}`;
+  const prompt = [
+    `公開記事 src/content/news/${safeSlug}.md と .agents/skills/draft-sns-post/SKILL.md を読み込み、X（旧Twitter）告知用の3パターン（①速報風、②記者の一言風、③見どころ小ネタ風）を作成してください。`,
+    `必ず src/data/sns_queue.json 内の id="${itemId}"（または slug="${safeSlug}"）のエントリの patterns（配列3件: {label, text}）と text（patterns[0].text）を直接更新して保存してください。`,
+    `各パターンには必ず「【非公式】」または「#ゆうぎり高校非公式新聞部」と記事URL（${articleUrl}）を含め、Xの文字数制限内に収めてください。`,
+  ].join('\n');
+  return await runAgyPrompt(prompt);
+}
+
+function getXApiConfig() {
+  const apiKey = process.env.X_API_KEY || process.env.TWITTER_API_KEY || '';
+  const apiSecret = process.env.X_API_SECRET || process.env.TWITTER_API_SECRET || '';
+  const accessToken = process.env.X_ACCESS_TOKEN || process.env.TWITTER_ACCESS_TOKEN || '';
+  const accessSecret = process.env.X_ACCESS_SECRET || process.env.TWITTER_ACCESS_SECRET || '';
+  if (!apiKey || !apiSecret || !accessToken || !accessSecret) return null;
+  return { apiKey, apiSecret, accessToken, accessSecret };
+}
+
+function pctEncode(str) {
+  return encodeURIComponent(str).replace(/[!'()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
+}
+
+function buildOAuth1Header(method, url, cfg) {
+  const oauthParams = {
+    oauth_consumer_key: cfg.apiKey,
+    oauth_nonce: crypto.randomBytes(16).toString('hex'),
+    oauth_signature_method: 'HMAC-SHA1',
+    oauth_timestamp: String(Math.floor(Date.now() / 1000)),
+    oauth_token: cfg.accessToken,
+    oauth_version: '1.0',
+  };
+  const paramString = Object.keys(oauthParams)
+    .sort()
+    .map((k) => `${pctEncode(k)}=${pctEncode(oauthParams[k])}`)
+    .join('&');
+  const baseString = `${method.toUpperCase()}&${pctEncode(url)}&${pctEncode(paramString)}`;
+  const signingKey = `${pctEncode(cfg.apiSecret)}&${pctEncode(cfg.accessSecret)}`;
+  const signature = crypto.createHmac('sha1', signingKey).update(baseString).digest('base64');
+  oauthParams.oauth_signature = signature;
+  return (
+    'OAuth ' +
+    Object.keys(oauthParams)
+      .sort()
+      .map((k) => `${pctEncode(k)}="${pctEncode(oauthParams[k])}"`)
+      .join(', ')
+  );
+}
+
+async function postToXApi(text) {
+  const cfg = getXApiConfig();
+  if (!cfg) {
+    return { ok: false, error: 'X API環境変数 (X_API_KEY, X_API_SECRET, X_ACCESS_TOKEN, X_ACCESS_SECRET) が未設定です。' };
+  }
+  const endpoint = 'https://api.twitter.com/2/tweets';
+  const authHeader = buildOAuth1Header('POST', endpoint, cfg);
+  const resp = await fetch(endpoint, {
+    method: 'POST',
+    headers: {
+      Authorization: authHeader,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ text }),
+  });
+  const data = await resp.json().catch(() => ({}));
+  if (!resp.ok) {
+    return { ok: false, error: data.detail || data.title || `HTTP ${resp.status}` };
+  }
+  const tweetId = data?.data?.id;
+  return {
+    ok: true,
+    tweetId,
+    postUrl: tweetId ? `https://x.com/i/web/status/${tweetId}` : '',
+  };
+}
+
 const HTML_UI = `<!DOCTYPE html>
 <html lang="ja">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>ゆうぎり非公式新聞部｜編集部スタジオ (DEV)</title>
+  <title>ゆうぎり高校非公式新聞部｜編集部スタジオ (DEV)</title>
   <style>
     :root { --bg:#f4f3ef; --card:#fff; --ink:#1a1a1a; --muted:#666; --border:#d4d0c8; --accent:#8b1e24; --navy:#1c2e4a; }
     * { box-sizing:border-box; margin:0; padding:0; }
@@ -181,12 +385,13 @@ const HTML_UI = `<!DOCTYPE html>
 </head>
 <body>
   <header>
-    <h1>ゆうぎり非公式新聞部｜編集部スタジオ (DEV / STG)</h1>
+    <h1>ゆうぎり高校非公式新聞部｜編集部スタジオ (DEV / STG)</h1>
     <div style="font-size:12px; color:#ccc;">プレビュー先: <a href="http://localhost:4321" target="_blank" style="color:#93c5fd;">http://localhost:4321</a></div>
   </header>
 
   <div class="tabs">
     <button class="tab active" onclick="switchTab('articles', this)">記事編集・承認</button>
+    <button class="tab" onclick="switchTab('sns', this)">SNS投稿管理</button>
     <button class="tab" onclick="switchTab('editorial', this)">編集手帳</button>
     <button class="tab" onclick="switchTab('reporters', this)">記者・寄稿者管理</button>
     <button class="tab" onclick="switchTab('yap', this)">YAPデータ連携</button>
@@ -314,6 +519,33 @@ const HTML_UI = `<!DOCTYPE html>
       </div>
     </section>
 
+    <!-- SNS投稿管理 -->
+    <section id="tab-sns" class="panel hidden">
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
+        <div>
+          <h2 style="font-size:16px;">X (旧Twitter) 告知ポスト管理 (src/data/sns_queue.json)</h2>
+          <p id="sns-api-status" style="font-size:12px; color:var(--muted);"></p>
+        </div>
+        <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+          <select id="sns-filter" onchange="renderSnsQueue()" style="width:auto;">
+            <option value="all">すべて表示</option>
+            <option value="pending" selected>未投稿のみ</option>
+            <option value="posted">投稿済みのみ</option>
+            <option value="skipped">スキップ</option>
+          </select>
+          <button class="btn-sub" onclick="loadSnsQueue()">更新</button>
+        </div>
+      </div>
+
+      <div style="background:#f9f8f5; border:1px solid var(--border); padding:10px 12px; border-radius:4px; margin-bottom:14px; display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+        <span style="font-size:12px; font-weight:700;">公開済み記事から作成:</span>
+        <select id="sns-prod-select" style="width:auto; flex:1; min-width:220px;"></select>
+        <button class="btn-primary" onclick="generateSnsFromArticle()">ツイート案を作成</button>
+      </div>
+
+      <div id="sns-queue-list" style="display:flex; flex-direction:column; gap:12px;">読み込み中...</div>
+    </section>
+
     <!-- 編集手帳 -->
     <section id="tab-editorial" class="panel hidden">
       <h2 style="font-size:16px; margin-bottom:10px;">編集手帳 (src/data/editorial_note.json)</h2>
@@ -345,15 +577,42 @@ const HTML_UI = `<!DOCTYPE html>
         <code>yg_analyze_portal</code> からサニタイズ済み中間JSONを出力し、圧縮された配信全体のタイムラインを確認できます。
       </p>
       <div class="actions" style="margin-bottom:16px;">
-        <button class="btn-primary" onclick="runYapSync()">最新5件をエクスポート＆ドラフト取り込み</button>
+        <button class="btn-primary" onclick="runYapSync()">最新10件を中間JSONへエクスポート</button>
         <button class="btn-sub" onclick="loadExportedList()">エクスポート一覧を更新</button>
       </div>
       <pre id="yap-log" class="hidden" style="margin-bottom:14px; background:#111; color:#e5e5e5; padding:12px; border-radius:4px; font-size:12px; white-space:pre-wrap;"></pre>
 
       <div style="border-top:2px solid var(--border); padding-top:14px;">
         <label>エクスポート済み配信を選択 (.yap_cache/exported/*.json)</label>
-        <select id="yap-select" onchange="loadTimelineDigest(this.value)"></select>
-        <div id="yap-digest-stats" style="font-size:12px; color:var(--muted); margin:10px 0;"></div>
+        <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+          <select id="yap-select" onchange="loadTimelineDigest(this.value)" style="flex:1; min-width:260px;"></select>
+        </div>
+
+        <div style="margin-top:14px; padding:14px; border:1px solid var(--border); border-radius:6px; background:#f9f8f5;">
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+            <strong style="font-size:14px;">agy 連携：話題リスト抽出 → 選んで記事作成</strong>
+            <div style="display:flex; gap:8px; flex-wrap:wrap;">
+              <button type="button" class="btn-primary" onclick="runAgyTopicExtract()">Step 1: agyで話題抽出を自動実行</button>
+              <button type="button" class="btn-sub" onclick="copyTopicExtractPrompt()">プロンプトをコピー</button>
+              <button type="button" class="btn-sub" onclick="loadTopicsForSelected()">話題リスト再読込</button>
+            </div>
+          </div>
+          <div id="yap-topics-list" style="display:flex; flex-direction:column; gap:6px; margin-bottom:10px;">
+            <span style="font-size:12px; color:var(--muted);">配信を選択すると話題リストを表示します。</span>
+          </div>
+          <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap; border-top:1px solid var(--border); padding-top:10px;">
+            <button type="button" class="btn-sub" onclick="toggleAllTopics(true)">全選択</button>
+            <button type="button" class="btn-sub" onclick="toggleAllTopics(false)">全解除</button>
+            <select id="yap-write-mode" style="width:auto;">
+              <option value="separate">話題ごとに個別記事を作成</option>
+              <option value="combined">選択した話題を1本の記事にまとめる</option>
+            </select>
+            <button type="button" class="btn-approve" onclick="runAgyArticleWrite()">Step 2: agyで記事作成を自動実行</button>
+            <button type="button" class="btn-sub" onclick="copyArticleWritePrompt()">プロンプトをコピー</button>
+          </div>
+        </div>
+
+        <div id="yap-digest-stats" style="font-size:12px; color:var(--muted); margin:12px 0 8px;"></div>
         <div id="yap-digest-blocks" style="display:flex; flex-direction:column; gap:8px;"></div>
       </div>
     </section>
@@ -364,6 +623,8 @@ const HTML_UI = `<!DOCTYPE html>
   <script>
     let articles = [];
     let reporters = [];
+    let snsQueue = [];
+    let xApiConfigured = false;
     let currentArt = null;
 
     function toast(msg) {
@@ -373,21 +634,35 @@ const HTML_UI = `<!DOCTYPE html>
       setTimeout(() => el.style.display = 'none', 2500);
     }
 
+    let yapLoaded = false;
+    let snsLoaded = false;
+
     function switchTab(name, btn) {
       document.querySelectorAll('main > section').forEach(s => s.classList.add('hidden'));
       document.getElementById('tab-' + name).classList.remove('hidden');
       document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
       btn.classList.add('active');
+      if (name === 'yap' && !yapLoaded) {
+        yapLoaded = true;
+        loadExportedList();
+      }
+      if (name === 'sns' && !snsLoaded) {
+        snsLoaded = true;
+        loadSnsQueue();
+      }
     }
 
     async function loadAll() {
-      reporters = await (await fetch('/api/reporters')).json();
+      const [repRes, noteRes] = await Promise.all([
+        fetch('/api/reporters').then(r => r.json()),
+        fetch('/api/editorial-note').then(r => r.json()),
+      ]);
+      reporters = repRes;
       renderReporterOptions();
       renderReportersEditor();
-      const note = await (await fetch('/api/editorial-note')).json();
-      document.getElementById('en-title').value = note.title || '編集手帳';
-      document.getElementById('en-date').value = note.updatedAt || '';
-      document.getElementById('en-body').value = note.body || '';
+      document.getElementById('en-title').value = noteRes.title || '編集手帳';
+      document.getElementById('en-date').value = noteRes.updatedAt || '';
+      document.getElementById('en-body').value = noteRes.body || '';
       await loadArticles();
     }
 
@@ -397,11 +672,24 @@ const HTML_UI = `<!DOCTYPE html>
       list.innerHTML = '';
       articles.forEach(a => {
         const div = document.createElement('div');
+        div.dataset.slug = a.slug;
+        div.dataset.status = a.status;
         div.className = 'art-item' + (currentArt && currentArt.slug === a.slug && currentArt.status === a.status ? ' active' : '');
-        div.innerHTML = '<div><span class="badge ' + (a.status === 'draft' ? 'badge-draft' : 'badge-prod') + '">' + (a.status === 'draft' ? '下書き' : '公開') + '</span><small>' + (a.data.publishedAt || '') + '</small></div><div style="font-size:13px;font-weight:700;margin-top:4px;">' + (a.data.title || a.slug) + '</div>';
+        const ytTag = a.data.youtubeId ? '<span style="font-size:10px;color:#555;margin-left:6px;">[' + a.data.youtubeId + ']</span>' : '';
+        div.innerHTML = '<div><span class="badge ' + (a.status === 'draft' ? 'badge-draft' : 'badge-prod') + '">' + (a.status === 'draft' ? '下書き' : '公開') + '</span><small>' + (a.data.publishedAt || '') + '</small>' + ytTag + '</div><div style="font-size:13px;font-weight:700;margin-top:4px;">' + (a.data.title || a.slug) + '</div>';
         div.onclick = () => selectArticle(a);
         list.appendChild(div);
       });
+      const prodSel = document.getElementById('sns-prod-select');
+      if (prodSel) {
+        prodSel.innerHTML = '';
+        articles.filter(a => a.status === 'news').forEach(a => {
+          const opt = document.createElement('option');
+          opt.value = a.slug;
+          opt.textContent = '[' + (a.data.publishedAt || '') + '] ' + (a.data.title || a.slug);
+          prodSel.appendChild(opt);
+        });
+      }
       if (!currentArt && articles.length > 0) {
         selectArticle(articles[0]);
       }
@@ -442,7 +730,10 @@ const HTML_UI = `<!DOCTYPE html>
       document.getElementById('ed-og-img').src = 'http://localhost:4321/og/' + a.slug + '.png?t=' + Date.now();
       document.getElementById('btn-approve').style.display = a.status === 'draft' ? 'inline-block' : 'none';
       document.getElementById('btn-unpublish').style.display = a.status === 'news' ? 'inline-block' : 'none';
-      loadArticles();
+      document.querySelectorAll('#article-list .art-item').forEach(el => {
+        const isMatch = el.dataset.slug === a.slug && el.dataset.status === a.status;
+        el.classList.toggle('active', isMatch);
+      });
     }
 
     async function saveArticle(e) {
@@ -477,9 +768,14 @@ const HTML_UI = `<!DOCTYPE html>
 
     async function moveArticle(action) {
       if (!currentArt) return;
-      await fetch('/api/articles/move', { method: 'POST', body: JSON.stringify({ slug: currentArt.slug, from: currentArt.status, action }) });
+      const res = await (await fetch('/api/articles/move', { method: 'POST', body: JSON.stringify({ slug: currentArt.slug, from: currentArt.status, action }) })).json();
       currentArt.status = action === 'publish' ? 'news' : 'draft';
-      toast(action === 'publish' ? '本番公開へ移動しました' : '下書きに戻しました');
+      if (action === 'publish' && res.snsItem) {
+        toast('本番公開へ移動＆X告知ツイート案を作成しました');
+        await loadSnsQueue();
+      } else {
+        toast(action === 'publish' ? '本番公開へ移動しました' : '下書きに戻しました');
+      }
       selectArticle(currentArt);
     }
 
@@ -546,6 +842,267 @@ const HTML_UI = `<!DOCTYPE html>
       await loadExportedList();
     }
 
+    let currentTopics = [];
+
+    async function loadTopicsForSelected() {
+      const videoId = document.getElementById('yap-select')?.value;
+      const listEl = document.getElementById('yap-topics-list');
+      if (!videoId || !listEl) return;
+      const res = await (await fetch('/api/yap-topics/' + encodeURIComponent(videoId))).json();
+      currentTopics = res.topics || [];
+      renderTopicsList();
+    }
+
+    function renderTopicsList() {
+      const listEl = document.getElementById('yap-topics-list');
+      if (!listEl) return;
+      listEl.innerHTML = '';
+      if (currentTopics.length === 0) {
+        listEl.innerHTML = '<span style="font-size:12px; color:var(--muted);">まだ話題リストが抽出されていません。「Step 1」ボタンでプロンプトをコピーし、agy に貼り付けて話題リストを作成してください。</span>';
+        return;
+      }
+      currentTopics.forEach((t, idx) => {
+        const row = document.createElement('label');
+        row.style = 'display:flex; align-items:flex-start; gap:8px; padding:8px 10px; background:#fff; border:1px solid var(--border); border-radius:4px; margin:0; cursor:pointer; color:var(--ink); font-weight:400;';
+        row.innerHTML =
+          '<input type="checkbox" class="yap-topic-chk" data-idx="' + idx + '" style="width:auto; margin-top:4px;" />' +
+          '<div style="flex:1;">' +
+            '<div style="font-size:13px; font-weight:700;">' +
+              '<span class="badge" style="background:#e0e7ff; color:#1e3a8a;">' + (t.category || '話題') + '</span>' +
+              '<span style="font-size:11px; color:var(--muted); margin-right:6px;">[' + (t.timestamp || '') + ']</span>' +
+              (t.title || '').replace(/</g, '&lt;') +
+            '</div>' +
+            '<div style="font-size:12px; color:var(--muted); margin-top:2px;">' + (t.summary || '').replace(/</g, '&lt;') + '</div>' +
+          '</div>';
+        listEl.appendChild(row);
+      });
+    }
+
+    function toggleAllTopics(checked) {
+      document.querySelectorAll('.yap-topic-chk').forEach(el => { el.checked = checked; });
+    }
+
+    async function copyTextToClipboard(text, okMsg) {
+      try {
+        await navigator.clipboard.writeText(text);
+        toast(okMsg);
+      } catch {
+        prompt('以下をコピーして agy に貼り付けてください:', text);
+      }
+    }
+
+    function copyTopicExtractPrompt() {
+      const videoId = document.getElementById('yap-select')?.value;
+      if (!videoId) return;
+      const msg =
+        '.yap_cache/exported/' + videoId + '.json の timeline_digest と peak_scenes を通読し、記事化できそうな話題リストをすべて抽出して .yap_cache/topics/' + videoId + '.json に保存してください。\\n' +
+        '各話題には id, title, timestamp, start_sec, category, summary, appeal を含めてください。';
+      copyTextToClipboard(msg, 'Step 1: 話題抽出プロンプトをコピーしました！');
+    }
+
+    async function runAgyTopicExtract() {
+      const videoId = document.getElementById('yap-select')?.value;
+      if (!videoId) return;
+      const logEl = document.getElementById('yap-log');
+      logEl.classList.remove('hidden');
+      logEl.textContent = 'agy で ' + videoId + ' の話題リストを抽出中...（数十秒〜1分ほどかかります）';
+      const res = await (await fetch('/api/yap-agy-topics', {
+        method: 'POST',
+        body: JSON.stringify({ videoId }),
+      })).json();
+      logEl.textContent = res.log || '';
+      toast(res.ok ? '話題リストの抽出が完了しました！' : '話題抽出に失敗しました');
+      await loadTopicsForSelected();
+    }
+
+    async function runAgyArticleWrite() {
+      const videoId = document.getElementById('yap-select')?.value;
+      if (!videoId) return;
+      const checked = Array.from(document.querySelectorAll('.yap-topic-chk:checked'))
+        .map(el => currentTopics[Number(el.dataset.idx)])
+        .filter(Boolean);
+      if (checked.length === 0) {
+        alert('記事にしたい話題を1つ以上チェックしてください。');
+        return;
+      }
+      const mode = document.getElementById('yap-write-mode')?.value || 'separate';
+      const logEl = document.getElementById('yap-log');
+      logEl.classList.remove('hidden');
+      logEl.textContent = 'agy で選択した話題（' + checked.length + '件）の記事を執筆中...（数十秒〜数分かかります）';
+      const res = await (await fetch('/api/yap-agy-write', {
+        method: 'POST',
+        body: JSON.stringify({ videoId, topics: checked, mode }),
+      })).json();
+      logEl.textContent = res.log || '';
+      toast(res.ok ? '記事ドラフトの作成が完了しました！' : '記事作成に失敗しました');
+      await loadArticles();
+    }
+
+    function copyArticleWritePrompt() {
+      const videoId = document.getElementById('yap-select')?.value;
+      if (!videoId) return;
+      const checked = Array.from(document.querySelectorAll('.yap-topic-chk:checked'))
+        .map(el => currentTopics[Number(el.dataset.idx)])
+        .filter(Boolean);
+      if (checked.length === 0) {
+        alert('記事にしたい話題を1つ以上チェックしてください。');
+        return;
+      }
+      const mode = document.getElementById('yap-write-mode')?.value || 'separate';
+      const topicLines = checked.map((t, i) =>
+        (i + 1) + '. [' + (t.timestamp || '') + ' / start_sec:' + (t.start_sec || 0) + ' / ' + (t.category || '') + '] ' + t.title + ' — ' + (t.summary || '')
+      ).join('\\n');
+      const modeInst = mode === 'combined'
+        ? '選択した話題を1本の記事にまとめて src/content/drafts/ に執筆してください。'
+        : '選択した話題ごとにそれぞれ独立した記事（計' + checked.length + '本）として src/content/drafts/ に執筆してください。';
+      const msg =
+        '.yap_cache/exported/' + videoId + '.json と write-news-article スキルをもとに、以下の選択話題について新聞記事ドラフトを執筆してください。\\n\\n' +
+        '【選択した話題】\\n' + topicLines + '\\n\\n' +
+        '【出力形式】\\n' + modeInst;
+      copyTextToClipboard(msg, 'Step 2: 記事作成プロンプトをコピーしました！agyに貼り付けてください');
+    }
+
+    async function loadSnsQueue() {
+      const res = await (await fetch('/api/sns-queue')).json();
+      snsQueue = res.items || [];
+      xApiConfigured = Boolean(res.xApiConfigured);
+      const statusEl = document.getElementById('sns-api-status');
+      if (statusEl) {
+        statusEl.textContent = xApiConfigured
+          ? 'X API接続: 有効（Studioから直接投稿できます）'
+          : 'X API環境変数未設定（Web Intentで投稿画面を開いて手動投稿できます）';
+      }
+      renderSnsQueue();
+    }
+
+    function renderSnsQueue() {
+      const wrap = document.getElementById('sns-queue-list');
+      if (!wrap) return;
+      const filter = document.getElementById('sns-filter')?.value || 'pending';
+      const items = filter === 'all' ? snsQueue : snsQueue.filter(i => i.status === filter);
+      wrap.innerHTML = '';
+      if (items.length === 0) {
+        wrap.innerHTML = '<div style="color:var(--muted); font-size:13px;">該当するSNS投稿案はありません。</div>';
+        return;
+      }
+      items.forEach(item => {
+        const card = document.createElement('div');
+        card.style = 'border:1px solid var(--border); border-radius:6px; padding:14px; background:#fff;';
+        const badgeStyle = item.status === 'posted' ? 'background:#dcfce7;color:#166534;' : item.status === 'skipped' ? 'background:#e5e7eb;color:#374151;' : 'background:#fef3c7;color:#92400e;';
+        const badgeText = item.status === 'posted' ? '投稿済み' : item.status === 'skipped' ? 'スキップ' : '未投稿';
+        const patBtns = (item.patterns || []).map((p, idx) =>
+          '<button type="button" class="btn-sub" style="padding:4px 8px;font-size:11px;" onclick="applySnsPattern(\\'' + item.id + '\\',' + idx + ')">' + p.label + '</button>'
+        ).join('');
+        card.innerHTML =
+          '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;">' +
+            '<div><span class="badge" style="' + badgeStyle + '">' + badgeText + '</span><strong style="font-size:14px;">' + (item.title || item.slug).replace(/</g, '&lt;') + '</strong></div>' +
+            '<span style="font-size:11px;color:var(--muted);">slug: ' + item.slug + '</span>' +
+          '</div>' +
+          '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px;">' + patBtns + '</div>' +
+          '<textarea id="sns-txt-' + item.id + '" style="min-height:96px;font-size:13px;" oninput="updateSnsCount(\\'' + item.id + '\\')">' + (item.text || '').replace(/</g, '&lt;') + '</textarea>' +
+          '<div style="display:flex;justify-content:space-between;align-items:center;font-size:11px;color:var(--muted);margin:4px 0 10px;">' +
+            '<span id="sns-cnt-' + item.id + '">文字数: ' + (item.text || '').length + '</span>' +
+            '<span id="sns-urlchk-' + item.id + '">本番URL: <a href="' + item.url + '" target="_blank">' + item.url + '</a></span>' +
+          '</div>' +
+          '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">' +
+            '<button type="button" class="btn-sub" onclick="checkSnsUrl(\\'' + item.id + '\\', \\'' + item.slug + '\\')">本番URL疎通確認</button>' +
+            '<button type="button" class="btn-primary" onclick="agyRegenSns(\\'' + item.id + '\\', \\'' + item.slug + '\\')">agyでツイート案を再生成</button>' +
+            '<button type="button" class="btn-primary" onclick="saveSnsItem(\\'' + item.id + '\\')">文面保存</button>' +
+            '<button type="button" class="btn-approve" onclick="openSnsIntent(\\'' + item.id + '\\')">X投稿画面を開く ↗</button>' +
+            (xApiConfigured ? '<button type="button" class="btn-approve" onclick="postSnsItem(\\'' + item.id + '\\')">X APIで直接投稿</button>' : '') +
+            '<button type="button" class="btn-warn" onclick="setSnsStatus(\\'' + item.id + '\\', \\'posted\\')">投稿済みにする</button>' +
+            '<button type="button" class="btn-sub" onclick="setSnsStatus(\\'' + item.id + '\\', \\'skipped\\')">スキップ</button>' +
+            '<button type="button" class="btn-danger" onclick="deleteSnsItem(\\'' + item.id + '\\')">削除</button>' +
+          '</div>' +
+          (item.postUrl ? '<div style="margin-top:8px;font-size:12px;">投稿URL: <a href="' + item.postUrl + '" target="_blank">' + item.postUrl + '</a></div>' : '');
+        wrap.appendChild(card);
+      });
+    }
+
+    function updateSnsCount(id) {
+      const ta = document.getElementById('sns-txt-' + id);
+      const cnt = document.getElementById('sns-cnt-' + id);
+      if (ta && cnt) cnt.textContent = '文字数: ' + ta.value.length;
+    }
+
+    function applySnsPattern(id, idx) {
+      const item = snsQueue.find(i => i.id === id);
+      const ta = document.getElementById('sns-txt-' + id);
+      if (item && item.patterns && item.patterns[idx] && ta) {
+        ta.value = item.patterns[idx].text;
+        updateSnsCount(id);
+      }
+    }
+
+    async function generateSnsFromArticle() {
+      const slug = document.getElementById('sns-prod-select').value;
+      if (!slug) return;
+      await fetch('/api/sns-queue/generate', { method: 'POST', body: JSON.stringify({ slug }) });
+      toast('ツイート案を作成しました');
+      await loadSnsQueue();
+    }
+
+    async function agyRegenSns(id, slug) {
+      toast('agy でツイート案を生成中...（10〜20秒ほどかかります）');
+      const res = await (await fetch('/api/sns-queue/agy-generate', {
+        method: 'POST',
+        body: JSON.stringify({ id, slug }),
+      })).json();
+      toast(res.ok ? 'agyでツイート案を更新しました！' : 'agy生成に失敗しました');
+      await loadSnsQueue();
+    }
+
+    async function saveSnsItem(id) {
+      const ta = document.getElementById('sns-txt-' + id);
+      if (!ta) return;
+      await fetch('/api/sns-queue/save', { method: 'POST', body: JSON.stringify({ id, text: ta.value }) });
+      toast('ツイート文面を保存しました');
+      await loadSnsQueue();
+    }
+
+    async function setSnsStatus(id, status) {
+      const ta = document.getElementById('sns-txt-' + id);
+      await fetch('/api/sns-queue/save', { method: 'POST', body: JSON.stringify({ id, text: ta ? ta.value : undefined, status }) });
+      toast('ステータスを更新しました');
+      await loadSnsQueue();
+    }
+
+    async function checkSnsUrl(id, slug) {
+      const el = document.getElementById('sns-urlchk-' + id);
+      if (el) el.textContent = '確認中...';
+      const res = await (await fetch('/api/sns-queue/check-url', { method: 'POST', body: JSON.stringify({ slug }) })).json();
+      if (el) {
+        el.innerHTML = res.ok
+          ? '<span style="color:#15803d;font-weight:700;">✓ 公開済み (HTTP ' + res.status + ')</span> ' + res.url
+          : '<span style="color:#8b1e24;font-weight:700;">✕ 未反映/エラー (HTTP ' + res.status + ')</span> ' + res.url;
+      }
+    }
+
+    function openSnsIntent(id) {
+      const ta = document.getElementById('sns-txt-' + id);
+      const text = ta ? ta.value : '';
+      window.open('https://twitter.com/intent/tweet?text=' + encodeURIComponent(text), '_blank', 'noopener');
+    }
+
+    async function postSnsItem(id) {
+      const ta = document.getElementById('sns-txt-' + id);
+      if (!confirm('この内容でXに自動投稿しますか？')) return;
+      const res = await (await fetch('/api/sns-queue/post', { method: 'POST', body: JSON.stringify({ id, text: ta ? ta.value : '' }) })).json();
+      if (res.ok) {
+        toast('Xへ投稿しました！');
+        await loadSnsQueue();
+      } else {
+        alert('投稿失敗: ' + (res.error || '不明なエラー'));
+      }
+    }
+
+    async function deleteSnsItem(id) {
+      if (!confirm('このツイート案を削除しますか？')) return;
+      await fetch('/api/sns-queue/delete', { method: 'POST', body: JSON.stringify({ id }) });
+      toast('削除しました');
+      await loadSnsQueue();
+    }
+
     async function loadExportedList() {
       const list = await (await fetch('/api/yap-exported')).json();
       const sel = document.getElementById('yap-select');
@@ -565,6 +1122,7 @@ const HTML_UI = `<!DOCTYPE html>
 
     async function loadTimelineDigest(videoId) {
       if (!videoId) return;
+      await loadTopicsForSelected();
       const d = await (await fetch('/api/yap-exported/' + encodeURIComponent(videoId))).json();
       const statsEl = document.getElementById('yap-digest-stats');
       const blocksEl = document.getElementById('yap-digest-blocks');
@@ -579,7 +1137,8 @@ const HTML_UI = `<!DOCTYPE html>
         '圧縮統計: ' + (st.input_segments || 0) + 'セグメント → ' + (td.blocks?.length || 0) + 'ブロック (' + td.block_seconds + '秒単位) / ' +
         '削減率: ' + (st.reduction_ratio || 0) + '%';
 
-      (td.blocks || []).forEach(b => {
+      const blocks = td.blocks || [];
+      const renderBlock = (b) => {
         const card = document.createElement('div');
         card.style = 'padding:10px 12px; border:1px solid ' + (b.is_peak ? '#8b1e24' : '#d4d0c8') + '; background:' + (b.is_peak ? '#fef2f2' : '#faf9f6') + '; border-left:4px solid ' + (b.is_peak ? '#8b1e24' : '#1c2e4a') + '; border-radius:4px;';
         const wordsHtml = (b.peak_words && b.peak_words.length)
@@ -587,14 +1146,26 @@ const HTML_UI = `<!DOCTYPE html>
           : '';
         card.innerHTML = '<div style="font-size:12px; font-weight:700; color:#1c2e4a; margin-bottom:4px;">[' + b.timestamp + ']' + wordsHtml + '</div>' +
           '<div style="font-size:13px; color:#1a1a1a; white-space:pre-wrap;">' + (b.text || '').replace(/</g, '&lt;') + '</div>';
-        blocksEl.appendChild(card);
-      });
+        return card;
+      };
+      const INITIAL_LIMIT = 30;
+      blocks.slice(0, INITIAL_LIMIT).forEach(b => blocksEl.appendChild(renderBlock(b)));
+      if (blocks.length > INITIAL_LIMIT) {
+        const moreBtn = document.createElement('button');
+        moreBtn.type = 'button';
+        moreBtn.className = 'btn-sub';
+        moreBtn.textContent = '残りのタイムラインを表示 (' + (blocks.length - INITIAL_LIMIT) + '件)';
+        moreBtn.onclick = () => {
+          moreBtn.remove();
+          blocks.slice(INITIAL_LIMIT).forEach(b => blocksEl.appendChild(renderBlock(b)));
+        };
+        blocksEl.appendChild(moreBtn);
+      }
     }
 
     loadAll();
-    loadExportedList();
     if (location.search.includes('tab=yap')) {
-      const btn = document.querySelectorAll('.tab')[3];
+      const btn = document.querySelectorAll('.tab')[4];
       if (btn) switchTab('yap', btn);
     }
   </script>
@@ -632,7 +1203,14 @@ const server = http.createServer(async (req, res) => {
     const src = path.join(body.from === 'news' ? NEWS_DIR : DRAFTS_DIR, `${safeSlug}.md`);
     const dst = path.join(body.action === 'publish' ? NEWS_DIR : DRAFTS_DIR, `${safeSlug}.md`);
     if (fs.existsSync(src)) fs.renameSync(src, dst);
-    sendJson(res, 200, { ok: true });
+    let snsItem = null;
+    if (body.action === 'publish' && fs.existsSync(dst)) {
+      const raw = fs.readFileSync(dst, 'utf8');
+      const { data } = parseFrontmatter(raw);
+      snsItem = enqueueSnsForArticle(safeSlug, data);
+      generateSnsViaAgy(safeSlug, snsItem.id).catch(() => {});
+    }
+    sendJson(res, 200, { ok: true, snsItem });
     return;
   }
 
@@ -702,12 +1280,166 @@ const server = http.createServer(async (req, res) => {
   }
 
   if (req.method === 'POST' && url.pathname === '/api/yap-sync') {
-    const r1 = await runPy(YAP_EXPORT_SCRIPT, ['--with-news-only', '--latest', '5']);
-    const r2 = await runPy(YNP_IMPORT_SCRIPT);
+    const r1 = await runPy(YAP_EXPORT_SCRIPT, ['--latest', '10']);
     sendJson(res, 200, {
-      ok: r1.ok && r2.ok,
-      log: `[Export]\n${r1.stdout}${r1.stderr}\n[Import]\n${r2.stdout}${r2.stderr}`,
+      ok: r1.ok,
+      log: `[Export]\n${r1.stdout}${r1.stderr}`,
     });
+    return;
+  }
+
+  if (req.method === 'GET' && url.pathname.startsWith('/api/yap-topics/')) {
+    const vid = path.basename(url.pathname.slice('/api/yap-topics/'.length));
+    const p = path.join(YAP_TOPICS_DIR, `${vid}.json`);
+    sendJson(res, 200, readJson(p, { video_id: vid, topics: [] }));
+    return;
+  }
+
+  if (req.method === 'POST' && url.pathname.startsWith('/api/yap-topics/')) {
+    const vid = path.basename(url.pathname.slice('/api/yap-topics/'.length));
+    const body = await readBody(req);
+    const p = path.join(YAP_TOPICS_DIR, `${vid}.json`);
+    const payload = { video_id: vid, updated_at: new Date().toISOString(), topics: body.topics || [] };
+    fs.writeFileSync(p, JSON.stringify(payload, null, 2) + '\n', 'utf8');
+    sendJson(res, 200, { ok: true, data: payload });
+    return;
+  }
+
+  if (req.method === 'POST' && url.pathname === '/api/yap-agy-topics') {
+    const body = await readBody(req);
+    const vid = path.basename(String(body.videoId || ''));
+    const prompt = [
+      `.yap_cache/exported/${vid}.json の timeline_digest と peak_scenes を通読し、記事化できそうな話題リストをすべて抽出して .yap_cache/topics/${vid}.json に保存してください。`,
+      '各話題には id, title, timestamp, start_sec, category, summary, appeal を含めてください。',
+      'write-news-article スキル（Step 1）のJSON形式に厳密に従ってください。',
+    ].join('\n');
+    const r = await runAgyPrompt(prompt);
+    sendJson(res, 200, { ok: r.ok, log: `${r.stdout}${r.stderr}` });
+    return;
+  }
+
+  if (req.method === 'POST' && url.pathname === '/api/yap-agy-write') {
+    const body = await readBody(req);
+    const vid = path.basename(String(body.videoId || ''));
+    const topics = Array.isArray(body.topics) ? body.topics : [];
+    const mode = body.mode === 'combined' ? 'combined' : 'separate';
+    const topicLines = topics.map((t, i) =>
+      `${i + 1}. [${t.timestamp || ''} / start_sec:${t.start_sec || 0} / ${t.category || ''}] ${t.title || ''} — ${t.summary || ''}`
+    ).join('\n');
+    const modeInst = mode === 'combined'
+      ? '選択した話題を1本の記事にまとめて、必ず src/content/drafts/ 配下に .md ファイルとして保存してください（画面出力だけで終わらずファイル書き込みを実行すること）。'
+      : `選択した話題ごとにそれぞれ独立した記事（計${topics.length}本）として、必ず src/content/drafts/ 配下に .md ファイルとして保存してください（画面出力だけで終わらずファイル書き込みを実行すること）。`;
+    const prompt = [
+      `.yap_cache/exported/${vid}.json と write-news-article スキル（Step 2）をもとに、以下の選択話題について新聞記事ドラフトを執筆してください。`,
+      '',
+      '【選択した話題】',
+      topicLines,
+      '',
+      '【出力形式】',
+      modeInst,
+    ].join('\n');
+    const r = await runAgyPrompt(prompt);
+    sendJson(res, 200, { ok: r.ok, log: `${r.stdout}${r.stderr}` });
+    return;
+  }
+
+  if (req.method === 'POST' && url.pathname === '/api/yap-generate-drafts') {
+    const body = await readBody(req);
+    const args = ['--variants', String(Number(body.variants || 3))];
+    if (body.videoId) args.push('--video-id', String(body.videoId));
+    if (body.force) args.push('--force');
+    const r = await runPy(YNP_IMPORT_SCRIPT, args);
+    sendJson(res, 200, { ok: r.ok, log: `${r.stdout}${r.stderr}` });
+    return;
+  }
+
+  if (req.method === 'GET' && url.pathname === '/api/sns-queue') {
+    const items = readJson(SNS_QUEUE_PATH, []);
+    sendJson(res, 200, { items, xApiConfigured: Boolean(getXApiConfig()) });
+    return;
+  }
+
+  if (req.method === 'POST' && url.pathname === '/api/sns-queue/generate') {
+    const body = await readBody(req);
+    const safeSlug = path.basename(String(body.slug || ''));
+    const prodPath = path.join(NEWS_DIR, `${safeSlug}.md`);
+    if (!fs.existsSync(prodPath)) {
+      sendJson(res, 404, { ok: false, error: '記事が見つかりません' });
+      return;
+    }
+    const { data } = parseFrontmatter(fs.readFileSync(prodPath, 'utf8'));
+    const item = enqueueSnsForArticle(safeSlug, data);
+    sendJson(res, 200, { ok: true, item });
+    return;
+  }
+
+  if (req.method === 'POST' && url.pathname === '/api/sns-queue/agy-generate') {
+    const body = await readBody(req);
+    const r = await generateSnsViaAgy(body.slug, body.id);
+    sendJson(res, 200, { ok: r.ok, log: `${r.stdout}${r.stderr}` });
+    return;
+  }
+
+  if (req.method === 'POST' && url.pathname === '/api/sns-queue/save') {
+    const body = await readBody(req);
+    const queue = readJson(SNS_QUEUE_PATH, []);
+    const item = queue.find((i) => i.id === body.id);
+    if (!item) {
+      sendJson(res, 404, { ok: false });
+      return;
+    }
+    if (body.text !== undefined) item.text = String(body.text);
+    if (body.status !== undefined) {
+      item.status = String(body.status);
+      if (item.status === 'posted' && !item.postedAt) item.postedAt = new Date().toISOString();
+    }
+    if (body.postUrl !== undefined) item.postUrl = String(body.postUrl);
+    fs.writeFileSync(SNS_QUEUE_PATH, JSON.stringify(queue, null, 2) + '\n', 'utf8');
+    sendJson(res, 200, { ok: true, item });
+    return;
+  }
+
+  if (req.method === 'POST' && url.pathname === '/api/sns-queue/check-url') {
+    const body = await readBody(req);
+    const safeSlug = path.basename(String(body.slug || ''));
+    const targetUrl = `${SITE_BASE_URL}/news/${encodeURIComponent(safeSlug)}`;
+    try {
+      const resp = await fetch(targetUrl, { method: 'HEAD' });
+      sendJson(res, 200, { ok: resp.ok, status: resp.status, url: targetUrl });
+    } catch {
+      sendJson(res, 200, { ok: false, status: 0, url: targetUrl });
+    }
+    return;
+  }
+
+  if (req.method === 'POST' && url.pathname === '/api/sns-queue/post') {
+    const body = await readBody(req);
+    const queue = readJson(SNS_QUEUE_PATH, []);
+    const item = queue.find((i) => i.id === body.id);
+    if (!item) {
+      sendJson(res, 404, { ok: false, error: '対象が見つかりません' });
+      return;
+    }
+    const text = String(body.text || item.text || '').trim();
+    const posted = await postToXApi(text);
+    if (!posted.ok) {
+      sendJson(res, 400, posted);
+      return;
+    }
+    item.text = text;
+    item.status = 'posted';
+    item.postedAt = new Date().toISOString();
+    item.postUrl = posted.postUrl || '';
+    fs.writeFileSync(SNS_QUEUE_PATH, JSON.stringify(queue, null, 2) + '\n', 'utf8');
+    sendJson(res, 200, { ok: true, item });
+    return;
+  }
+
+  if (req.method === 'POST' && url.pathname === '/api/sns-queue/delete') {
+    const body = await readBody(req);
+    const queue = readJson(SNS_QUEUE_PATH, []).filter((i) => i.id !== body.id);
+    fs.writeFileSync(SNS_QUEUE_PATH, JSON.stringify(queue, null, 2) + '\n', 'utf8');
+    sendJson(res, 200, { ok: true });
     return;
   }
 
