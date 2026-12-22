@@ -7,7 +7,6 @@ reporter: "admin"
 targetMember: "ゆうぎり高校"
 sourceTitle: "『ゆうぎり高校』Half Anniversary グッズ発売＆キャンペーン（コトブキヤ特設ページ）"
 sourceUrl: "https://www.kotobukiya.co.jp/campaign/detail/1395/"
-isLead: true
 ogStyle: "text"
 tags: ["グッズ","半年記念","コトブキヤ"]
 ---
