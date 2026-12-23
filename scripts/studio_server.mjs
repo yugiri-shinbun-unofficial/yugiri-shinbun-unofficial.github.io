@@ -144,6 +144,19 @@ function runPy(scriptPath, args = []) {
   });
 }
 
+function runShellCmd(cmd, args = [], useShell = false) {
+  return new Promise((resolve) => {
+    execFile(
+      cmd,
+      args,
+      { cwd: ROOT, env: { ...process.env, PYTHONIOENCODING: 'utf-8' }, maxBuffer: 10 * 1024 * 1024, shell: useShell },
+      (err, stdout, stderr) => {
+        resolve({ ok: !err, code: err ? err.code : 0, stdout: stdout || '', stderr: stderr || '' });
+      }
+    );
+  });
+}
+
 function resolveAgyBin() {
   if (process.env.AGY_BIN && fs.existsSync(process.env.AGY_BIN)) {
     return process.env.AGY_BIN;
@@ -392,6 +405,7 @@ const HTML_UI = `<!DOCTYPE html>
   <div class="tabs">
     <button class="tab active" onclick="switchTab('articles', this)">記事編集・承認</button>
     <button class="tab" onclick="switchTab('sns', this)">SNS投稿管理</button>
+    <button class="tab" onclick="switchTab('deploy', this)">本番デプロイ (Git)</button>
     <button class="tab" onclick="switchTab('editorial', this)">編集手帳</button>
     <button class="tab" onclick="switchTab('reporters', this)">記者・寄稿者管理</button>
     <button class="tab" onclick="switchTab('yap', this)">YAPデータ連携</button>
@@ -504,6 +518,28 @@ const HTML_UI = `<!DOCTYPE html>
           <label>本文 (Markdown)</label>
           <textarea id="ed-body"></textarea>
 
+          <div style="margin-top:12px; padding:12px; border:1px solid var(--border); border-radius:6px; background:#f9f8f5;">
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:8px;">
+              <strong style="font-size:13px;">agy で下書き・記事を修正する（選択コメント / フリープロンプト）</strong>
+              <button type="button" class="btn-sub" style="padding:4px 10px; font-size:12px;" onclick="captureSelectionForRevise()">本文/リードの選択範囲を取り込む</button>
+            </div>
+            <div id="revise-selection-box" class="hidden" style="margin-bottom:8px; padding:8px; background:#fff; border:1px solid var(--border); border-radius:4px;">
+              <div style="font-size:11px; color:var(--muted); margin-bottom:4px;">選択箇所の引用:</div>
+              <div id="revise-quote-preview" style="font-size:12px; background:#fef3c7; padding:6px 8px; border-radius:4px; margin-bottom:6px; white-space:pre-wrap;"></div>
+              <div style="display:flex; gap:8px; align-items:center;">
+                <input id="revise-quote-comment" placeholder="この箇所をどう直したいか入力..." style="flex:1; font-size:13px;" />
+                <button type="button" class="btn-sub" onclick="addReviseCommentItem()">コメント追加</button>
+              </div>
+            </div>
+            <div id="revise-comments-list" style="display:flex; flex-direction:column; gap:6px; margin-bottom:8px;"></div>
+            <label for="ed-revise-prompt" style="margin-top:4px;">全体へのフリープロンプト（任意）</label>
+            <textarea id="ed-revise-prompt" style="min-height:64px; font-size:13px;" placeholder="例: 見出しをもっとキャッチーにして / ネタバレを抑えて / 誤字を直して"></textarea>
+            <div style="display:flex; gap:8px; align-items:center; margin-top:8px; flex-wrap:wrap;">
+              <button type="button" class="btn-primary" onclick="reviseArticleWithAgy()">agy で修正を実行</button>
+              <span id="revise-status" style="font-size:12px; color:var(--muted);"></span>
+            </div>
+          </div>
+
           <div class="actions">
             <button type="submit" class="btn-primary">保存する</button>
             <button type="button" id="btn-approve" class="btn-approve" onclick="moveArticle('publish')">承認して本番公開へ移動</button>
@@ -544,6 +580,53 @@ const HTML_UI = `<!DOCTYPE html>
       </div>
 
       <div id="sns-queue-list" style="display:flex; flex-direction:column; gap:12px;">読み込み中...</div>
+    </section>
+
+    <!-- 本番デプロイ (Git) -->
+    <section id="tab-deploy" class="panel hidden">
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
+        <div>
+          <h2 style="font-size:16px;">本番デプロイ（Git コミット ＆ プッシュ）</h2>
+          <p style="font-size:12px; color:var(--muted);"><code>origin/main</code> へプッシュすると GitHub Actions で約50秒〜1分で本番反映されます。</p>
+        </div>
+        <div style="display:flex; gap:8px;">
+          <a href="https://github.com/yugiri-shinbun-unofficial/yugiri-shinbun-unofficial.github.io/actions" target="_blank" style="font-size:12px; color:var(--navy); padding:6px 10px; border:1px solid var(--border); border-radius:4px; text-decoration:none;">GitHub Actions を見る ↗</a>
+          <button type="button" class="btn-sub" onclick="loadGitStatus()">状態を更新</button>
+        </div>
+      </div>
+
+      <div style="margin-bottom:14px; padding:12px; background:#f9f8f5; border:1px solid var(--border); border-radius:6px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:8px;">
+          <strong style="font-size:13px;">未コミットの変更ファイル</strong>
+          <div style="display:flex; gap:6px; flex-wrap:wrap;">
+            <button type="button" class="btn-sub" style="padding:4px 8px; font-size:11px;" onclick="selectDeployPreset('articles')">公開記事・SNSのみ選択</button>
+            <button type="button" class="btn-sub" style="padding:4px 8px; font-size:11px;" onclick="selectDeployPreset('all')">全変更を選択</button>
+            <button type="button" class="btn-sub" style="padding:4px 8px; font-size:11px;" onclick="selectDeployPreset('none')">全解除</button>
+          </div>
+        </div>
+        <div id="deploy-files-list" style="display:flex; flex-direction:column; gap:4px; font-size:13px;">読み込み中...</div>
+      </div>
+
+      <div style="margin-bottom:14px; padding:12px; background:#fff; border:1px solid var(--border); border-radius:6px;">
+        <strong style="font-size:13px;">未プッシュのローカルコミット (origin/main..HEAD)</strong>
+        <div id="deploy-unpushed" style="font-size:12px; color:var(--muted); margin-top:6px;">確認中...</div>
+      </div>
+
+      <div style="display:flex; flex-direction:column; gap:10px; margin-bottom:12px;">
+        <div>
+          <label for="deploy-msg" style="margin-top:0;">コミットメッセージ（新規変更がある場合）</label>
+          <input id="deploy-msg" value="feat: publish news articles" />
+        </div>
+        <label style="display:flex; align-items:center; gap:8px; margin:0; color:var(--ink); font-weight:400; cursor:pointer;">
+          <input id="deploy-run-build" type="checkbox" checked style="width:auto;" />
+          <span>プッシュ前に <code>npm run build</code> でビルドエラーがないか検証する</span>
+        </label>
+      </div>
+
+      <div class="actions">
+        <button type="button" class="btn-approve" onclick="runGitDeploy()">コミットして本番デプロイ (git push)</button>
+      </div>
+      <pre id="deploy-log" class="hidden" style="margin-top:14px; background:#111; color:#e5e5e5; padding:12px; border-radius:4px; font-size:12px; white-space:pre-wrap;"></pre>
     </section>
 
     <!-- 編集手帳 -->
@@ -600,6 +683,10 @@ const HTML_UI = `<!DOCTYPE html>
           <div id="yap-topics-list" style="display:flex; flex-direction:column; gap:6px; margin-bottom:10px;">
             <span style="font-size:12px; color:var(--muted);">配信を選択すると話題リストを表示します。</span>
           </div>
+          <div style="margin-bottom:10px;">
+            <label for="yap-custom-prompt" style="margin-top:4px;">追加指示・任意プロンプト（話題を選ばずここだけ入力してもOK）</label>
+            <textarea id="yap-custom-prompt" style="min-height:68px; font-size:13px;" placeholder="例: 配信後半の〇〇のやり取りを中心にコラム調で書いて／話題を跨いで告知まとめ記事にして など"></textarea>
+          </div>
           <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap; border-top:1px solid var(--border); padding-top:10px;">
             <button type="button" class="btn-sub" onclick="toggleAllTopics(true)">全選択</button>
             <button type="button" class="btn-sub" onclick="toggleAllTopics(false)">全解除</button>
@@ -650,6 +737,9 @@ const HTML_UI = `<!DOCTYPE html>
       if (name === 'sns' && !snsLoaded) {
         snsLoaded = true;
         loadSnsQueue();
+      }
+      if (name === 'deploy') {
+        loadGitStatus();
       }
     }
 
@@ -731,10 +821,125 @@ const HTML_UI = `<!DOCTYPE html>
       document.getElementById('ed-og-img').src = 'http://localhost:4321/og/' + a.slug + '.png?t=' + Date.now();
       document.getElementById('btn-approve').style.display = a.status === 'draft' ? 'inline-block' : 'none';
       document.getElementById('btn-unpublish').style.display = a.status === 'news' ? 'inline-block' : 'none';
+      reviseComments = [];
+      pendingSelectionQuote = '';
+      document.getElementById('revise-selection-box').classList.add('hidden');
+      document.getElementById('revise-quote-comment').value = '';
+      document.getElementById('ed-revise-prompt').value = '';
+      document.getElementById('revise-status').textContent = '';
+      renderReviseComments();
       document.querySelectorAll('#article-list .art-item').forEach(el => {
         const isMatch = el.dataset.slug === a.slug && el.dataset.status === a.status;
         el.classList.toggle('active', isMatch);
       });
+    }
+
+    let pendingSelectionQuote = '';
+    let reviseComments = [];
+
+    function captureSelectionForRevise() {
+      const bodyEl = document.getElementById('ed-body');
+      const leadEl = document.getElementById('ed-lead');
+      let selected = '';
+      let sourceLabel = '本文';
+      if (bodyEl && bodyEl.selectionStart !== bodyEl.selectionEnd) {
+        selected = bodyEl.value.slice(bodyEl.selectionStart, bodyEl.selectionEnd).trim();
+        sourceLabel = '本文';
+      } else if (leadEl && leadEl.selectionStart !== leadEl.selectionEnd) {
+        selected = leadEl.value.slice(leadEl.selectionStart, leadEl.selectionEnd).trim();
+        sourceLabel = 'リード文';
+      }
+      if (!selected) {
+        alert('先に「リード文」または「本文」内の修正したい箇所をドラッグで選択してください。');
+        return;
+      }
+      pendingSelectionQuote = '[' + sourceLabel + '] ' + selected;
+      document.getElementById('revise-quote-preview').textContent = pendingSelectionQuote;
+      document.getElementById('revise-selection-box').classList.remove('hidden');
+      document.getElementById('revise-quote-comment').focus();
+    }
+
+    function addReviseCommentItem() {
+      const comment = (document.getElementById('revise-quote-comment')?.value || '').trim();
+      if (!pendingSelectionQuote || !comment) {
+        alert('選択箇所とコメントの両方を入力してください。');
+        return;
+      }
+      reviseComments.push({ quote: pendingSelectionQuote, comment });
+      pendingSelectionQuote = '';
+      document.getElementById('revise-selection-box').classList.add('hidden');
+      document.getElementById('revise-quote-comment').value = '';
+      renderReviseComments();
+    }
+
+    function removeReviseComment(idx) {
+      reviseComments.splice(idx, 1);
+      renderReviseComments();
+    }
+
+    function renderReviseComments() {
+      const wrap = document.getElementById('revise-comments-list');
+      if (!wrap) return;
+      wrap.innerHTML = '';
+      reviseComments.forEach((c, idx) => {
+        const div = document.createElement('div');
+        div.style = 'display:flex; justify-content:space-between; align-items:flex-start; gap:8px; padding:6px 8px; background:#fff; border:1px solid var(--border); border-radius:4px; font-size:12px;';
+        div.innerHTML =
+          '<div style="flex:1;">' +
+            '<div style="color:#92400e; background:#fef3c7; padding:2px 6px; border-radius:3px; margin-bottom:3px; white-space:pre-wrap;">' + c.quote.replace(/</g, '&lt;') + '</div>' +
+            '<div><strong>指示:</strong> ' + c.comment.replace(/</g, '&lt;') + '</div>' +
+          '</div>' +
+          '<button type="button" class="btn-sub" style="padding:2px 6px; font-size:11px;" onclick="removeReviseComment(' + idx + ')">×</button>';
+        wrap.appendChild(div);
+      });
+    }
+
+    async function reviseArticleWithAgy() {
+      if (!currentArt) return;
+      const inlineComment = (document.getElementById('revise-quote-comment')?.value || '').trim();
+      if (pendingSelectionQuote && inlineComment) {
+        reviseComments.push({ quote: pendingSelectionQuote, comment: inlineComment });
+        pendingSelectionQuote = '';
+        document.getElementById('revise-selection-box').classList.add('hidden');
+        document.getElementById('revise-quote-comment').value = '';
+        renderReviseComments();
+      }
+      const freePrompt = (document.getElementById('ed-revise-prompt')?.value || '').trim();
+      if (reviseComments.length === 0 && !freePrompt) {
+        alert('選択箇所へのコメント、またはフリープロンプトを入力してください。');
+        return;
+      }
+      const statusEl = document.getElementById('revise-status');
+      statusEl.textContent = '現在の編集内容を保存して agy で修正中...（数十秒かかります）';
+
+      // 先に現在の編集内容を保存
+      await saveArticle({ preventDefault: () => {} });
+
+      const targetSlug = currentArt.slug;
+      const targetStatus = currentArt.status;
+      const res = await (await fetch('/api/articles/agy-revise', {
+        method: 'POST',
+        body: JSON.stringify({
+          slug: targetSlug,
+          status: targetStatus,
+          comments: reviseComments,
+          freePrompt,
+        }),
+      })).json();
+
+      if (res.ok) {
+        toast('agy による修正が完了しました！');
+        statusEl.textContent = '修正完了';
+        reviseComments = [];
+        document.getElementById('ed-revise-prompt').value = '';
+        renderReviseComments();
+        await loadArticles();
+        const updated = articles.find(a => a.slug === targetSlug && a.status === targetStatus);
+        if (updated) selectArticle(updated);
+      } else {
+        statusEl.textContent = '修正に失敗しました（詳細はログを確認）';
+        alert('修正エラー: ' + (res.log || '不明'));
+      }
     }
 
     async function saveArticle(e) {
@@ -931,17 +1136,20 @@ const HTML_UI = `<!DOCTYPE html>
       const checked = Array.from(document.querySelectorAll('.yap-topic-chk:checked'))
         .map(el => currentTopics[Number(el.dataset.idx)])
         .filter(Boolean);
-      if (checked.length === 0) {
-        alert('記事にしたい話題を1つ以上チェックしてください。');
+      const customPrompt = (document.getElementById('yap-custom-prompt')?.value || '').trim();
+      if (checked.length === 0 && !customPrompt) {
+        alert('話題を1つ以上チェックするか、任意プロンプトを入力してください。');
         return;
       }
       const mode = document.getElementById('yap-write-mode')?.value || 'separate';
       const logEl = document.getElementById('yap-log');
       logEl.classList.remove('hidden');
-      logEl.textContent = 'agy で選択した話題（' + checked.length + '件）の記事を執筆中...（数十秒〜数分かかります）';
+      logEl.textContent = checked.length > 0
+        ? 'agy で選択した話題（' + checked.length + '件）の記事を執筆中...（数十秒〜数分かかります）'
+        : 'agy で任意プロンプトによる記事を執筆中...（数十秒〜数分かかります）';
       const res = await (await fetch('/api/yap-agy-write', {
         method: 'POST',
-        body: JSON.stringify({ videoId, topics: checked, mode }),
+        body: JSON.stringify({ videoId, topics: checked, mode, customPrompt }),
       })).json();
       logEl.textContent = res.log || '';
       toast(res.ok ? '記事ドラフトの作成が完了しました！' : '記事作成に失敗しました');
@@ -954,22 +1162,29 @@ const HTML_UI = `<!DOCTYPE html>
       const checked = Array.from(document.querySelectorAll('.yap-topic-chk:checked'))
         .map(el => currentTopics[Number(el.dataset.idx)])
         .filter(Boolean);
-      if (checked.length === 0) {
-        alert('記事にしたい話題を1つ以上チェックしてください。');
+      const customPrompt = (document.getElementById('yap-custom-prompt')?.value || '').trim();
+      if (checked.length === 0 && !customPrompt) {
+        alert('話題を1つ以上チェックするか、任意プロンプトを入力してください。');
         return;
       }
       const mode = document.getElementById('yap-write-mode')?.value || 'separate';
-      const topicLines = checked.map((t, i) =>
-        (i + 1) + '. [' + (t.timestamp || '') + ' / start_sec:' + (t.start_sec || 0) + ' / ' + (t.category || '') + '] ' + t.title + ' — ' + (t.summary || '')
-      ).join('\\n');
-      const modeInst = mode === 'combined'
-        ? '選択した話題を1本の記事にまとめて src/content/drafts/ に執筆してください。'
-        : '選択した話題ごとにそれぞれ独立した記事（計' + checked.length + '本）として src/content/drafts/ に執筆してください。';
-      const msg =
-        '.yap_cache/exported/' + videoId + '.json と write-news-article スキルをもとに、以下の選択話題について新聞記事ドラフトを執筆してください。\\n\\n' +
-        '【選択した話題】\\n' + topicLines + '\\n\\n' +
-        '【出力形式】\\n' + modeInst;
-      copyTextToClipboard(msg, 'Step 2: 記事作成プロンプトをコピーしました！agyに貼り付けてください');
+      const parts = [
+        '.yap_cache/exported/' + videoId + '.json と write-news-article スキル（Step 2）をもとに、新聞記事ドラフトを執筆してください。'
+      ];
+      if (checked.length > 0) {
+        const topicLines = checked.map((t, i) =>
+          (i + 1) + '. [' + (t.timestamp || '') + ' / start_sec:' + (t.start_sec || 0) + ' / ' + (t.category || '') + '] ' + t.title + ' — ' + (t.summary || '')
+        ).join('\\n');
+        parts.push('', '【選択した話題】', topicLines);
+      }
+      if (customPrompt) {
+        parts.push('', '【追加指示・任意プロンプト】', customPrompt);
+      }
+      const modeInst = checked.length <= 1 || mode === 'combined'
+        ? '必ず src/content/drafts/ 配下に .md ファイルとして保存してください（画面出力だけで終わらずファイル書き込みを実行すること）。'
+        : '選択した話題ごとにそれぞれ独立した記事（計' + checked.length + '本）として、必ず src/content/drafts/ 配下に .md ファイルとして保存してください（画面出力だけで終わらずファイル書き込みを実行すること）。';
+      parts.push('', '【出力形式】', modeInst);
+      copyTextToClipboard(parts.join('\\n'), 'Step 2: 記事作成プロンプトをコピーしました！');
     }
 
     async function loadSnsQueue() {
@@ -1173,9 +1388,75 @@ const HTML_UI = `<!DOCTYPE html>
       }
     }
 
+    let deployFiles = [];
+
+    async function loadGitStatus() {
+      const res = await (await fetch('/api/git/status')).json();
+      deployFiles = res.files || [];
+      renderDeployFiles();
+      const unpushedEl = document.getElementById('deploy-unpushed');
+      if (unpushedEl) {
+        unpushedEl.innerHTML = (res.unpushed && res.unpushed.length > 0)
+          ? res.unpushed.map(line => '<div><code>' + line.replace(/</g, '&lt;') + '</code></div>').join('')
+          : '未プッシュのコミットはありません。';
+      }
+    }
+
+    function renderDeployFiles() {
+      const wrap = document.getElementById('deploy-files-list');
+      if (!wrap) return;
+      wrap.innerHTML = '';
+      if (deployFiles.length === 0) {
+        wrap.innerHTML = '<span style="color:var(--muted);">未コミットの変更はありません。</span>';
+        return;
+      }
+      deployFiles.forEach((f, idx) => {
+        const isNoise = f.path.startsWith('logs/') || f.path.includes('__pycache__/');
+        const defaultChecked = !isNoise;
+        const row = document.createElement('label');
+        row.style = 'display:flex; align-items:center; gap:8px; margin:0; font-weight:400; color:var(--ink); cursor:pointer;';
+        row.innerHTML =
+          '<input type="checkbox" class="deploy-file-chk" data-idx="' + idx + '"' + (defaultChecked ? ' checked' : '') + ' style="width:auto;" />' +
+          '<span class="badge" style="background:#e5e7eb;color:#111;">' + f.code + '</span>' +
+          '<code>' + f.path.replace(/</g, '&lt;') + '</code>';
+        wrap.appendChild(row);
+      });
+    }
+
+    function selectDeployPreset(preset) {
+      document.querySelectorAll('.deploy-file-chk').forEach(el => {
+        const f = deployFiles[Number(el.dataset.idx)];
+        if (!f) return;
+        if (preset === 'none') el.checked = false;
+        else if (preset === 'all') el.checked = !(f.path.startsWith('logs/') || f.path.includes('__pycache__/'));
+        else if (preset === 'articles') {
+          el.checked = f.path.startsWith('src/content/news/') || f.path === 'src/data/sns_queue.json';
+        }
+      });
+    }
+
+    async function runGitDeploy() {
+      const selectedFiles = Array.from(document.querySelectorAll('.deploy-file-chk:checked'))
+        .map(el => deployFiles[Number(el.dataset.idx)]?.path)
+        .filter(Boolean);
+      const message = (document.getElementById('deploy-msg')?.value || '').trim() || 'feat: publish news articles';
+      const runBuild = Boolean(document.getElementById('deploy-run-build')?.checked);
+      const logEl = document.getElementById('deploy-log');
+      logEl.classList.remove('hidden');
+      logEl.textContent = 'デプロイ処理を実行中...（ビルド＋コミット＋プッシュ）';
+
+      const res = await (await fetch('/api/git/deploy', {
+        method: 'POST',
+        body: JSON.stringify({ files: selectedFiles, message, runBuild }),
+      })).json();
+      logEl.textContent = res.log || '';
+      toast(res.ok ? '本番デプロイ（git push）が完了しました！' : 'デプロイ処理でエラーが発生しました');
+      await loadGitStatus();
+    }
+
     loadAll();
     if (location.search.includes('tab=yap')) {
-      const btn = document.querySelectorAll('.tab')[4];
+      const btn = document.querySelectorAll('.tab')[5];
       if (btn) switchTab('yap', btn);
     }
   </script>
@@ -1230,6 +1511,88 @@ const server = http.createServer(async (req, res) => {
     const target = path.join(body.status === 'news' ? NEWS_DIR : DRAFTS_DIR, `${safeSlug}.md`);
     if (fs.existsSync(target)) fs.unlinkSync(target);
     sendJson(res, 200, { ok: true });
+    return;
+  }
+
+  if (req.method === 'POST' && url.pathname === '/api/articles/agy-revise') {
+    const body = await readBody(req);
+    const safeSlug = path.basename(String(body.slug || ''));
+    const relDir = body.status === 'news' ? 'src/content/news' : 'src/content/drafts';
+    const relPath = `${relDir}/${safeSlug}.md`;
+    const absPath = path.join(ROOT, relPath);
+    if (!fs.existsSync(absPath)) {
+      sendJson(res, 404, { ok: false, log: '記事ファイルが見つかりません: ' + relPath });
+      return;
+    }
+    const comments = Array.isArray(body.comments) ? body.comments : [];
+    const freePrompt = String(body.freePrompt || '').trim();
+    const parts = [
+      `記事ファイル ${relPath} を読み込み、以下の修正指示に従って内容を修正し、同じファイル ${relPath} を直接上書き保存してください。`,
+      'フロントマターのスキーマ（src/content.config.ts）や編集ポリシー（.agents/rules/editorial-policy.md）は厳守してください。',
+    ];
+    if (comments.length > 0) {
+      parts.push('', '【箇所指定の修正コメント】');
+      comments.forEach((c, i) => {
+        parts.push(`${i + 1}. 対象箇所: ${c.quote}\n   修正指示: ${c.comment}`);
+      });
+    }
+    if (freePrompt) {
+      parts.push('', '【全体へのフリープロンプト】', freePrompt);
+    }
+    const r = await runAgyPrompt(parts.join('\n'));
+    sendJson(res, 200, { ok: r.ok, log: `${r.stdout}${r.stderr}` });
+    return;
+  }
+
+  if (req.method === 'GET' && url.pathname === '/api/git/status') {
+    const st = await runShellCmd('git', ['status', '--porcelain']);
+    const unpushedRes = await runShellCmd('git', ['log', 'origin/main..HEAD', '--oneline']);
+    const files = st.stdout
+      .split(/\r?\n/)
+      .filter((line) => line.trim().length > 0)
+      .map((line) => ({
+        code: line.slice(0, 2).trim() || 'M',
+        path: line.slice(3).trim().replace(/^"|"$/g, ''),
+      }));
+    const unpushed = unpushedRes.stdout.split(/\r?\n/).filter(Boolean);
+    sendJson(res, 200, { ok: st.ok, files, unpushed });
+    return;
+  }
+
+  if (req.method === 'POST' && url.pathname === '/api/git/deploy') {
+    const body = await readBody(req);
+    const files = Array.isArray(body.files) ? body.files.map(String).filter(Boolean) : [];
+    const message = String(body.message || 'feat: publish news articles').trim();
+    const runBuild = body.runBuild !== false;
+    const logs = [];
+
+    if (runBuild) {
+      const b = await runShellCmd('npm', ['run', 'build'], true);
+      logs.push(`[npm run build]\n${b.stdout}${b.stderr}`);
+      if (!b.ok) {
+        sendJson(res, 200, { ok: false, log: logs.join('\n\n') });
+        return;
+      }
+    }
+
+    if (files.length > 0) {
+      const addRes = await runShellCmd('git', ['add', '--', ...files]);
+      logs.push(`[git add]\n${addRes.stdout}${addRes.stderr || 'OK (' + files.length + ' file(s))'}`);
+      if (!addRes.ok) {
+        sendJson(res, 200, { ok: false, log: logs.join('\n\n') });
+        return;
+      }
+      const commitRes = await runShellCmd('git', ['commit', '-m', message]);
+      logs.push(`[git commit]\n${commitRes.stdout}${commitRes.stderr}`);
+      if (!commitRes.ok && !/nothing to commit/i.test(commitRes.stdout + commitRes.stderr)) {
+        sendJson(res, 200, { ok: false, log: logs.join('\n\n') });
+        return;
+      }
+    }
+
+    const pushRes = await runShellCmd('git', ['push', 'origin', 'main']);
+    logs.push(`[git push origin main]\n${pushRes.stdout}${pushRes.stderr}`);
+    sendJson(res, 200, { ok: pushRes.ok, log: logs.join('\n\n') });
     return;
   }
 
@@ -1332,23 +1695,29 @@ const server = http.createServer(async (req, res) => {
     const body = await readBody(req);
     const vid = path.basename(String(body.videoId || ''));
     const topics = Array.isArray(body.topics) ? body.topics : [];
+    const customPrompt = String(body.customPrompt || '').trim();
+    if (topics.length === 0 && !customPrompt) {
+      sendJson(res, 400, { ok: false, log: '話題または任意プロンプトを指定してください。' });
+      return;
+    }
     const mode = body.mode === 'combined' ? 'combined' : 'separate';
-    const topicLines = topics.map((t, i) =>
-      `${i + 1}. [${t.timestamp || ''} / start_sec:${t.start_sec || 0} / ${t.category || ''}] ${t.title || ''} — ${t.summary || ''}`
-    ).join('\n');
-    const modeInst = mode === 'combined'
-      ? '選択した話題を1本の記事にまとめて、必ず src/content/drafts/ 配下に .md ファイルとして保存してください（画面出力だけで終わらずファイル書き込みを実行すること）。'
+    const promptParts = [
+      `.yap_cache/exported/${vid}.json と write-news-article スキル（Step 2）をもとに、新聞記事ドラフトを執筆してください。`,
+    ];
+    if (topics.length > 0) {
+      const topicLines = topics.map((t, i) =>
+        `${i + 1}. [${t.timestamp || ''} / start_sec:${t.start_sec || 0} / ${t.category || ''}] ${t.title || ''} — ${t.summary || ''}`
+      ).join('\n');
+      promptParts.push('', '【選択した話題】', topicLines);
+    }
+    if (customPrompt) {
+      promptParts.push('', '【追加指示・任意プロンプト】', customPrompt);
+    }
+    const modeInst = topics.length <= 1 || mode === 'combined'
+      ? '必ず src/content/drafts/ 配下に .md ファイルとして保存してください（画面出力だけで終わらずファイル書き込みを実行すること）。'
       : `選択した話題ごとにそれぞれ独立した記事（計${topics.length}本）として、必ず src/content/drafts/ 配下に .md ファイルとして保存してください（画面出力だけで終わらずファイル書き込みを実行すること）。`;
-    const prompt = [
-      `.yap_cache/exported/${vid}.json と write-news-article スキル（Step 2）をもとに、以下の選択話題について新聞記事ドラフトを執筆してください。`,
-      '',
-      '【選択した話題】',
-      topicLines,
-      '',
-      '【出力形式】',
-      modeInst,
-    ].join('\n');
-    const r = await runAgyPrompt(prompt);
+    promptParts.push('', '【出力形式】', modeInst);
+    const r = await runAgyPrompt(promptParts.join('\n'));
     sendJson(res, 200, { ok: r.ok, log: `${r.stdout}${r.stderr}` });
     return;
   }
