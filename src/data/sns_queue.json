@@ -1,5 +1,32 @@
 [
   {
+    "id": "2026-12-23-mbirgjlflho-christmas-market-vlog-1798031717144",
+    "slug": "2026-12-23-mbirgjlflho-christmas-market-vlog",
+    "title": "運命メイナ、宣言通りクリスマス前に新作Vlogを公開　妹とのクリスマスマーケットで駅間違いから傘紛失まで、愛嬌たっぷりの姉妹珍道中",
+    "url": "https://yugiri-shinbun-unofficial.github.io/news/2026-12-23-mbirgjlflho-christmas-market-vlog",
+    "category": "配信速報",
+    "targetMember": "運命メイナ",
+    "patterns": [
+      {
+        "label": "①速報風",
+        "text": "【非公式・配信速報】運命メイナ、宣言通りクリスマス前に新作Vlogを公開 妹とのクリスマスマーケットで駅間違いから傘紛失まで、愛嬌たっぷりの姉妹珍道中\nhttps://yugiri-shinbun-unofficial.github.io/news/2026-12-23-mbirgjlflho-christmas-market-vlog\n#ゆうぎり高校非公式新聞部 #ゆうぎり高校"
+      },
+      {
+        "label": "②記者の一言風",
+        "text": "【非公式】運命メイナの話題を記事にまとめました📰\n運命メイナ、宣言通りクリスマス前に新作Vlogを公開 妹とのクリスマスマーケットで駅間違いから傘紛失まで、愛嬌たっ…\nhttps://yugiri-shinbun-unofficial.github.io/news/2026-12-23-mbirgjlflho-christmas-market-vlog\n#ゆうぎり高校非公式新聞部 #ゆうぎり高校"
+      },
+      {
+        "label": "③見どころ紹介風",
+        "text": "【非公式ファン新聞】『ゆうぎり高校』の運命メイナが2026年12月23日、自身2本目となる横動画『妹とクリスマスマーケット行ったら身バレ寸前だった…\nhttps://yugiri-shinbun-unofficial.github.io/news/2026-12-23-mbirgjlflho-christmas-market-vlog\n#ゆうぎり高校非公式新聞部 #ゆうぎり高校"
+      }
+    ],
+    "text": "【非公式・配信速報】運命メイナ、宣言通りクリスマス前に新作Vlogを公開 妹とのクリスマスマーケットで駅間違いから傘紛失まで、愛嬌たっぷりの姉妹珍道中\nhttps://yugiri-shinbun-unofficial.github.io/news/2026-12-23-mbirgjlflho-christmas-market-vlog\n#ゆうぎり高校非公式新聞部 #ゆうぎり高校",
+    "status": "pending",
+    "createdAt": "2026-12-23T13:15:17.144Z",
+    "postedAt": null,
+    "postUrl": ""
+  },
+  {
     "id": "2026-12-22-o4b8q9ij8ng-1797947713361",
     "slug": "2026-12-22-o4b8q9ij8ng",
     "title": "ゆうぎり高校、半年記念オフコラボ「#ゆうぎり半年タコパ」開催　お座敷キッチンでのこんにゃく＆納豆アレンジから5人の絆を語り合う笑顔と本音の夜",
