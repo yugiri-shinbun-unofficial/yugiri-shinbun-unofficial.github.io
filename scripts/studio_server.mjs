@@ -168,12 +168,12 @@ function resolveAgyBin() {
   return 'agy';
 }
 
-function runAgyPrompt(prompt) {
+function runAgyPrompt(prompt, onProgress = null) {
   const agyBin = resolveAgyBin();
   return new Promise((resolve) => {
     const child = spawn(
       agyBin,
-      ['--mode', 'auto', '--dangerously-skip-permissions', '--print-timeout', '600s', '-p', prompt],
+      ['--mode', 'auto', '--dangerously-skip-permissions', '--output-format', 'stream-json', '--print-timeout', '600s', '-p', prompt],
       {
         cwd: ROOT,
         env: { ...process.env, PYTHONIOENCODING: 'utf-8' },
@@ -182,9 +182,58 @@ function runAgyPrompt(prompt) {
     );
     let stdout = '';
     let stderr = '';
+    let lineBuf = '';
     let settled = false;
-    child.stdout.on('data', (d) => { stdout += d.toString(); });
-    child.stderr.on('data', (d) => { stderr += d.toString(); });
+    let lastActiveStep = -1;
+
+    const emit = (kind, text) => {
+      if (onProgress && text) onProgress({ kind, text });
+    };
+
+    child.stdout.on('data', (d) => {
+      const chunk = d.toString();
+      lineBuf += chunk;
+      const lines = lineBuf.split(/\r?\n/);
+      lineBuf = lines.pop() || '';
+      for (const line of lines) {
+        const s = line.trim();
+        if (!s) continue;
+        try {
+          const ev = JSON.parse(s);
+          if (ev.event === 'init') {
+            emit('status', '🚀 agy セッション開始\n');
+          } else if (ev.event === 'step_update' && ev.step_update) {
+            const su = ev.step_update;
+            if (su.text_delta) {
+              stdout += su.text_delta;
+              emit('delta', su.text_delta);
+            } else if (su.state === 'ACTIVE' && su.step_type && su.step_type !== 'user_input' && su.step_index !== lastActiveStep) {
+              lastActiveStep = su.step_index;
+              emit('status', `\n⚙️ [${su.step_type}] 処理中...\n`);
+            } else if (su.state === 'DONE' && su.step_type && su.step_type !== 'user_input' && su.step_type !== 'agent_response' && su.duration_seconds) {
+              emit('status', `✓ [${su.step_type}] 完了 (${Number(su.duration_seconds).toFixed(1)}s)\n`);
+            }
+          } else if (ev.event === 'result' && ev.result) {
+            const dur = ev.result.duration_seconds ? `${Number(ev.result.duration_seconds).toFixed(1)}s` : '';
+            emit('status', `\n🏁 完了 (${ev.result.status || 'DONE'}${dur ? ', ' + dur : ''})\n`);
+            if (!stdout && ev.result.response) {
+              stdout = ev.result.response;
+              emit('delta', ev.result.response);
+            }
+          }
+        } catch {
+          stdout += s + '\n';
+          emit('delta', s + '\n');
+        }
+      }
+    });
+
+    child.stderr.on('data', (d) => {
+      const t = d.toString();
+      stderr += t;
+      emit('stderr', t);
+    });
+
     child.on('error', (err) => {
       if (settled) return;
       settled = true;
@@ -194,22 +243,47 @@ function runAgyPrompt(prompt) {
       }
       const tmpPath = path.join(os.tmpdir(), `yg_agy_prompt_${Date.now()}_${Math.random().toString(36).slice(2)}.txt`);
       fs.writeFileSync(tmpPath, prompt, 'utf8');
+      emit('status', '🐍 Python SDK へフォールバック実行中...\n');
       execFile(
         'python',
         [AGY_RUNNER_SCRIPT, '--prompt-file', tmpPath],
         { cwd: ROOT, env: { ...process.env, PYTHONIOENCODING: 'utf-8' }, maxBuffer: 10 * 1024 * 1024 },
         (err2, stdout2, stderr2) => {
           try { fs.unlinkSync(tmpPath); } catch {}
+          if (stdout2) emit('delta', stdout2);
           resolve({ ok: !err2, stdout: stdout2 || '', stderr: stderr2 || '' });
         }
       );
     });
+
     child.on('close', (code) => {
       if (settled) return;
       settled = true;
       resolve({ ok: code === 0, stdout, stderr });
     });
   });
+}
+
+async function streamAgyResponse(res, prompt) {
+  res.writeHead(200, {
+    'Content-Type': 'application/x-ndjson; charset=utf-8',
+    'Cache-Control': 'no-cache',
+    'X-Accel-Buffering': 'no',
+  });
+  const startMs = Date.now();
+  const writeEvent = (obj) => {
+    if (!res.writableEnded) res.write(JSON.stringify(obj) + '\n');
+  };
+  writeEvent({ type: 'heartbeat', elapsedSec: 0 });
+  const timer = setInterval(() => {
+    writeEvent({ type: 'heartbeat', elapsedSec: Math.floor((Date.now() - startMs) / 1000) });
+  }, 1500);
+  const r = await runAgyPrompt(prompt, ({ text }) => {
+    writeEvent({ type: 'log', text });
+  });
+  clearInterval(timer);
+  writeEvent({ type: 'done', ok: r.ok, elapsedSec: Math.floor((Date.now() - startMs) / 1000), stderr: r.stderr });
+  res.end();
 }
 
 function truncateForTweet(text, maxLen) {
@@ -273,18 +347,23 @@ function enqueueSnsForArticle(slug, data) {
   return item;
 }
 
-async function generateSnsViaAgy(slug, itemId) {
+function buildSnsAgyPrompt(slug, itemId) {
   const safeSlug = path.basename(String(slug || ''));
   const articlePath = path.join(NEWS_DIR, `${safeSlug}.md`);
-  if (!fs.existsSync(articlePath)) {
-    return { ok: false, log: '公開記事が見つかりません: ' + articlePath };
-  }
+  if (!fs.existsSync(articlePath)) return null;
   const articleUrl = `${SITE_BASE_URL}/news/${encodeURIComponent(safeSlug)}`;
-  const prompt = [
+  return [
     `公開記事 src/content/news/${safeSlug}.md と .agents/skills/draft-sns-post/SKILL.md を読み込み、X（旧Twitter）告知用の3パターン（①速報風、②記者の一言風、③見どころ小ネタ風）を作成してください。`,
     `必ず src/data/sns_queue.json 内の id="${itemId}"（または slug="${safeSlug}"）のエントリの patterns（配列3件: {label, text}）と text（patterns[0].text）を直接更新して保存してください。`,
     `各パターンには必ず「【非公式】」または「#ゆうぎり高校非公式新聞部」と記事URL（${articleUrl}）を含め、Xの文字数制限内に収めてください。`,
   ].join('\n');
+}
+
+async function generateSnsViaAgy(slug, itemId) {
+  const prompt = buildSnsAgyPrompt(slug, itemId);
+  if (!prompt) {
+    return { ok: false, log: '公開記事が見つかりません: ' + slug };
+  }
   return await runAgyPrompt(prompt);
 }
 
@@ -538,6 +617,7 @@ const HTML_UI = `<!DOCTYPE html>
               <button type="button" class="btn-primary" onclick="reviseArticleWithAgy()">agy で修正を実行</button>
               <span id="revise-status" style="font-size:12px; color:var(--muted);"></span>
             </div>
+            <pre id="revise-log" class="hidden" style="margin-top:8px; max-height:220px; overflow:auto; background:#111; color:#e5e5e5; padding:10px; border-radius:4px; font-size:12px; white-space:pre-wrap;"></pre>
           </div>
 
           <div class="actions">
@@ -578,6 +658,7 @@ const HTML_UI = `<!DOCTYPE html>
         <select id="sns-prod-select" style="width:auto; flex:1; min-width:220px;"></select>
         <button class="btn-primary" onclick="generateSnsFromArticle()">ツイート案を作成</button>
       </div>
+      <pre id="sns-log" class="hidden" style="margin-bottom:12px; max-height:180px; overflow:auto; background:#111; color:#e5e5e5; padding:10px; border-radius:4px; font-size:12px; white-space:pre-wrap;"></pre>
 
       <div id="sns-queue-list" style="display:flex; flex-direction:column; gap:12px;">読み込み中...</div>
     </section>
@@ -663,7 +744,7 @@ const HTML_UI = `<!DOCTYPE html>
         <button class="btn-primary" onclick="runYapSync()">最新10件を中間JSONへエクスポート</button>
         <button class="btn-sub" onclick="loadExportedList()">エクスポート一覧を更新</button>
       </div>
-      <pre id="yap-log" class="hidden" style="margin-bottom:14px; background:#111; color:#e5e5e5; padding:12px; border-radius:4px; font-size:12px; white-space:pre-wrap;"></pre>
+      <pre id="yap-log" class="hidden" style="margin-bottom:14px; max-height:260px; overflow:auto; background:#111; color:#e5e5e5; padding:12px; border-radius:4px; font-size:12px; white-space:pre-wrap;"></pre>
 
       <div style="border-top:2px solid var(--border); padding-top:14px;">
         <label>エクスポート済み配信を選択 (.yap_cache/exported/*.json)</label>
@@ -720,6 +801,55 @@ const HTML_UI = `<!DOCTYPE html>
       el.textContent = msg;
       el.style.display = 'block';
       setTimeout(() => el.style.display = 'none', 2500);
+    }
+
+    async function streamPost(url, payload, logEl, statusEl, label) {
+      if (logEl) {
+        logEl.classList.remove('hidden');
+        logEl.textContent = '⏳ ' + label + ' 開始...\\n';
+      }
+      if (statusEl) statusEl.textContent = '⏳ ' + label + ' (0秒経過)...';
+      const resp = await fetch(url, { method: 'POST', body: JSON.stringify(payload) });
+      if (!resp.body) {
+        const d = await resp.json();
+        if (logEl) logEl.textContent = d.log || '';
+        return d;
+      }
+      const reader = resp.body.getReader();
+      const decoder = new TextDecoder();
+      let buf = '';
+      let fullLog = '';
+      let ok = false;
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buf += decoder.decode(value, { stream: true });
+        const lines = buf.split(/\\r?\\n/);
+        buf = lines.pop() || '';
+        for (const line of lines) {
+          if (!line.trim()) continue;
+          try {
+            const ev = JSON.parse(line);
+            if (ev.type === 'heartbeat') {
+              if (statusEl) statusEl.textContent = '⏳ ' + label + ' (' + ev.elapsedSec + '秒経過)...';
+            } else if (ev.type === 'log') {
+              fullLog += ev.text;
+              if (logEl) {
+                logEl.textContent += ev.text;
+                logEl.scrollTop = logEl.scrollHeight;
+              }
+            } else if (ev.type === 'done') {
+              ok = Boolean(ev.ok);
+              if (statusEl) statusEl.textContent = (ok ? '✅ 完了' : '❌ 失敗') + ' (' + ev.elapsedSec + '秒)';
+              if (ev.stderr && logEl) {
+                logEl.textContent += '\\n[stderr]\\n' + ev.stderr;
+                logEl.scrollTop = logEl.scrollHeight;
+              }
+            }
+          } catch {}
+        }
+      }
+      return { ok, log: fullLog };
     }
 
     let yapLoaded = false;
@@ -827,6 +957,8 @@ const HTML_UI = `<!DOCTYPE html>
       document.getElementById('revise-quote-comment').value = '';
       document.getElementById('ed-revise-prompt').value = '';
       document.getElementById('revise-status').textContent = '';
+      document.getElementById('revise-log').classList.add('hidden');
+      document.getElementById('revise-log').textContent = '';
       renderReviseComments();
       document.querySelectorAll('#article-list .art-item').forEach(el => {
         const isMatch = el.dataset.slug === a.slug && el.dataset.status === a.status;
@@ -910,26 +1042,24 @@ const HTML_UI = `<!DOCTYPE html>
         return;
       }
       const statusEl = document.getElementById('revise-status');
-      statusEl.textContent = '現在の編集内容を保存して agy で修正中...（数十秒かかります）';
+      const logEl = document.getElementById('revise-log');
+      statusEl.textContent = '現在の編集内容を保存中...';
 
       // 先に現在の編集内容を保存
       await saveArticle({ preventDefault: () => {} });
 
       const targetSlug = currentArt.slug;
       const targetStatus = currentArt.status;
-      const res = await (await fetch('/api/articles/agy-revise', {
-        method: 'POST',
-        body: JSON.stringify({
-          slug: targetSlug,
-          status: targetStatus,
-          comments: reviseComments,
-          freePrompt,
-        }),
-      })).json();
+      const res = await streamPost(
+        '/api/articles/agy-revise',
+        { slug: targetSlug, status: targetStatus, comments: reviseComments, freePrompt },
+        logEl,
+        statusEl,
+        'agy で記事を修正中'
+      );
 
       if (res.ok) {
         toast('agy による修正が完了しました！');
-        statusEl.textContent = '修正完了';
         reviseComments = [];
         document.getElementById('ed-revise-prompt').value = '';
         renderReviseComments();
@@ -937,8 +1067,7 @@ const HTML_UI = `<!DOCTYPE html>
         const updated = articles.find(a => a.slug === targetSlug && a.status === targetStatus);
         if (updated) selectArticle(updated);
       } else {
-        statusEl.textContent = '修正に失敗しました（詳細はログを確認）';
-        alert('修正エラー: ' + (res.log || '不明'));
+        alert('修正エラーが発生しました。ログ欄を確認してください。');
       }
     }
 
@@ -1119,13 +1248,7 @@ const HTML_UI = `<!DOCTYPE html>
       const videoId = document.getElementById('yap-select')?.value;
       if (!videoId) return;
       const logEl = document.getElementById('yap-log');
-      logEl.classList.remove('hidden');
-      logEl.textContent = 'agy で ' + videoId + ' の話題リストを抽出中...（数十秒〜1分ほどかかります）';
-      const res = await (await fetch('/api/yap-agy-topics', {
-        method: 'POST',
-        body: JSON.stringify({ videoId }),
-      })).json();
-      logEl.textContent = res.log || '';
+      const res = await streamPost('/api/yap-agy-topics', { videoId }, logEl, null, 'agy 話題抽出');
       toast(res.ok ? '話題リストの抽出が完了しました！' : '話題抽出に失敗しました');
       await loadTopicsForSelected();
     }
@@ -1143,15 +1266,8 @@ const HTML_UI = `<!DOCTYPE html>
       }
       const mode = document.getElementById('yap-write-mode')?.value || 'separate';
       const logEl = document.getElementById('yap-log');
-      logEl.classList.remove('hidden');
-      logEl.textContent = checked.length > 0
-        ? 'agy で選択した話題（' + checked.length + '件）の記事を執筆中...（数十秒〜数分かかります）'
-        : 'agy で任意プロンプトによる記事を執筆中...（数十秒〜数分かかります）';
-      const res = await (await fetch('/api/yap-agy-write', {
-        method: 'POST',
-        body: JSON.stringify({ videoId, topics: checked, mode, customPrompt }),
-      })).json();
-      logEl.textContent = res.log || '';
+      const label = checked.length > 0 ? 'agy 記事執筆 (' + checked.length + '件)' : 'agy 任意プロンプト執筆';
+      const res = await streamPost('/api/yap-agy-write', { videoId, topics: checked, mode, customPrompt }, logEl, null, label);
       toast(res.ok ? '記事ドラフトの作成が完了しました！' : '記事作成に失敗しました');
       await loadArticles();
     }
@@ -1268,11 +1384,8 @@ const HTML_UI = `<!DOCTYPE html>
     }
 
     async function agyRegenSns(id, slug) {
-      toast('agy でツイート案を生成中...（10〜20秒ほどかかります）');
-      const res = await (await fetch('/api/sns-queue/agy-generate', {
-        method: 'POST',
-        body: JSON.stringify({ id, slug }),
-      })).json();
+      const logEl = document.getElementById('sns-log');
+      const res = await streamPost('/api/sns-queue/agy-generate', { id, slug }, logEl, null, 'agy ツイート案生成');
       toast(res.ok ? 'agyでツイート案を更新しました！' : 'agy生成に失敗しました');
       await loadSnsQueue();
     }
@@ -1539,8 +1652,7 @@ const server = http.createServer(async (req, res) => {
     if (freePrompt) {
       parts.push('', '【全体へのフリープロンプト】', freePrompt);
     }
-    const r = await runAgyPrompt(parts.join('\n'));
-    sendJson(res, 200, { ok: r.ok, log: `${r.stdout}${r.stderr}` });
+    await streamAgyResponse(res, parts.join('\n'));
     return;
   }
 
@@ -1686,8 +1798,7 @@ const server = http.createServer(async (req, res) => {
       '各話題には id, title, timestamp, start_sec, category, summary, appeal, recommended (記事化をおすすめする重要・面白い話題なら true / それ以外は false) を含めてください。',
       'write-news-article スキル（Step 1）のJSON形式に厳密に従ってください。',
     ].join('\n');
-    const r = await runAgyPrompt(prompt);
-    sendJson(res, 200, { ok: r.ok, log: `${r.stdout}${r.stderr}` });
+    await streamAgyResponse(res, prompt);
     return;
   }
 
@@ -1717,8 +1828,7 @@ const server = http.createServer(async (req, res) => {
       ? '必ず src/content/drafts/ 配下に .md ファイルとして保存してください（画面出力だけで終わらずファイル書き込みを実行すること）。'
       : `選択した話題ごとにそれぞれ独立した記事（計${topics.length}本）として、必ず src/content/drafts/ 配下に .md ファイルとして保存してください（画面出力だけで終わらずファイル書き込みを実行すること）。`;
     promptParts.push('', '【出力形式】', modeInst);
-    const r = await runAgyPrompt(promptParts.join('\n'));
-    sendJson(res, 200, { ok: r.ok, log: `${r.stdout}${r.stderr}` });
+    await streamAgyResponse(res, promptParts.join('\n'));
     return;
   }
 
@@ -1754,8 +1864,12 @@ const server = http.createServer(async (req, res) => {
 
   if (req.method === 'POST' && url.pathname === '/api/sns-queue/agy-generate') {
     const body = await readBody(req);
-    const r = await generateSnsViaAgy(body.slug, body.id);
-    sendJson(res, 200, { ok: r.ok, log: `${r.stdout}${r.stderr}` });
+    const prompt = buildSnsAgyPrompt(body.slug, body.id);
+    if (!prompt) {
+      sendJson(res, 404, { ok: false, log: '公開記事が見つかりません' });
+      return;
+    }
+    await streamAgyResponse(res, prompt);
     return;
   }
 
