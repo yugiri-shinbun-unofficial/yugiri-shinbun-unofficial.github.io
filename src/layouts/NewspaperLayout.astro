@@ -7,13 +7,15 @@ import '@fontsource/noto-sans-jp/400.css';
 import '@fontsource/noto-sans-jp/500.css';
 import '@fontsource/noto-sans-jp/700.css';
 import { getAllArticles, getActiveCategories, getActiveReporterIds } from '../utils/articles';
-import { CONTACT_FORM_URL } from '../data/site_config';
+import { CONTACT_FORM_URL, GAS_PV_ENDPOINT } from '../data/site_config';
 
 interface Props {
   title?: string;
   description?: string;
   ogImage?: string;
   activeNav?: string;
+  pvSlug?: string;
+  pvTitle?: string;
 }
 
 const {
@@ -21,6 +23,8 @@ const {
   description = '『ゆうぎり高校』の公開配信・統計データをもとにした非公式ファンメディア・パロディ新聞サイトです。',
   ogImage,
   activeNav = 'top',
+  pvSlug = '',
+  pvTitle = '',
 } = Astro.props;
 
 const fullTitle = title === 'ゆうぎり高校非公式新聞部' ? title : `${title} | ゆうぎり高校非公式新聞部`;
@@ -112,5 +116,70 @@ const hasMultipleReporters = getActiveReporterIds(allArticles).size >= 2;
         </div>
       </div>
     </footer>
+
+    {!isDev && GAS_PV_ENDPOINT && (
+      <script define:vars={{ endpoint: GAS_PV_ENDPOINT, pvSlug, pvTitle, fallbackTitle: title }}>
+        (async () => {
+          try {
+            let sessionId = sessionStorage.getItem('yg_sid');
+            if (!sessionId) {
+              sessionId = Math.random().toString(36).slice(2) + Date.now().toString(36);
+              sessionStorage.setItem('yg_sid', sessionId);
+            }
+
+            let countPv = false;
+            if (pvSlug) {
+              const pvKey = `pv_sent_${pvSlug}`;
+              if (!sessionStorage.getItem(pvKey)) {
+                countPv = true;
+                sessionStorage.setItem(pvKey, '1');
+              }
+            }
+
+            const ua = navigator.userAgent || '';
+            const device = /Mobi|Android/i.test(ua)
+              ? 'mobile'
+              : /iPad|Tablet/i.test(ua)
+                ? 'tablet'
+                : 'desktop';
+            const params = new URLSearchParams(window.location.search);
+
+            let ip = '';
+            try {
+              const ctrl = new AbortController();
+              const timer = setTimeout(() => ctrl.abort(), 2000);
+              const res = await fetch('https://api.ipify.org?format=json', { signal: ctrl.signal });
+              clearTimeout(timer);
+              if (res.ok) {
+                const json = await res.json();
+                ip = String(json.ip || '');
+              }
+            } catch {
+              ip = 'unavailable';
+            }
+
+            fetch(endpoint, {
+              method: 'POST',
+              mode: 'no-cors',
+              keepalive: true,
+              body: JSON.stringify({
+                path: window.location.pathname,
+                slug: pvSlug,
+                title: pvTitle || fallbackTitle,
+                referrer: document.referrer || '',
+                utmSource: params.get('utm_source') || '',
+                utmMedium: params.get('utm_medium') || '',
+                utmCampaign: params.get('utm_campaign') || '',
+                ip,
+                device,
+                ua,
+                sessionId,
+                countPv,
+              }),
+            }).catch(() => {});
+          } catch {}
+        })();
+      </script>
+    )}
   </body>
 </html>

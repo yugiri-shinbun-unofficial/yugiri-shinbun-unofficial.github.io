@@ -4,7 +4,6 @@ import NewspaperLayout from '../../layouts/NewspaperLayout.astro';
 import YouTubeEmbed from '../../components/YouTubeEmbed.astro';
 import { getAllArticles, formatJpDate } from '../../utils/articles';
 import { getReporter } from '../../data/reporters';
-import { GAS_PV_ENDPOINT } from '../../data/site_config';
 
 export async function getStaticPaths() {
   const articles = await getAllArticles();
@@ -27,6 +26,8 @@ const xShareUrl = `https://twitter.com/intent/tweet?text=${encodeURIComponent(sh
   description={article.data.lead}
   ogImage={`/og/${article.id}.png`}
   activeNav={article.data.category}
+  pvSlug={!article.isDraft ? article.id : undefined}
+  pvTitle={article.data.title}
 >
   <main class="container-single">
     <article class="article-sheet">
@@ -109,20 +110,4 @@ const xShareUrl = `https://twitter.com/intent/tweet?text=${encodeURIComponent(sh
       });
     }
   </script>
-
-  {GAS_PV_ENDPOINT && !article.isDraft && (
-    <script define:vars={{ endpoint: GAS_PV_ENDPOINT, slug: article.id, title: article.data.title }}>
-      try {
-        const key = `pv_sent_${slug}`;
-        if (!sessionStorage.getItem(key)) {
-          fetch(endpoint, {
-            method: 'POST',
-            mode: 'no-cors',
-            body: JSON.stringify({ slug, title }),
-          }).catch(() => {});
-          sessionStorage.setItem(key, '1');
-        }
-      } catch {}
-    </script>
-  )}
 </NewspaperLayout>
