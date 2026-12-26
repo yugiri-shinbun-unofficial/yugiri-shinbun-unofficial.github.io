@@ -8,6 +8,10 @@
     "build": "astro build",
     "preview": "astro preview",
     "studio": "node scripts/studio_server.mjs",
+    "lint:articles": "node scripts/lint_article.mjs --all",
+    "autopilot": "node scripts/autopilot.mjs",
+    "autopilot:dry": "node scripts/autopilot.mjs --dry-run",
+    "autopilot:draft": "node scripts/autopilot.mjs --mode draft",
     "astro": "astro"
   },
   "dependencies": {

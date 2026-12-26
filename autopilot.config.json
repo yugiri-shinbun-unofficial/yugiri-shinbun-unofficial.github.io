@@ -1,0 +1,17 @@
+{
+  "enabled": true,
+  "mode": "pr",
+  "yapSyncLatest": 10,
+  "maxVideosPerRun": 1,
+  "articleMode": "combined",
+  "maxTopicsPerArticle": 5,
+  "maxProofreadRetries": 1,
+  "skipExistingVideoIds": true,
+  "runBuildCheck": true,
+  "branchPrefix": "autopilot",
+  "baseBranch": "main",
+  "siteBaseUrl": "https://yugiri-shinbun-unofficial.github.io",
+  "discordWebhookEnv": "DISCORD_WEBHOOK_URL",
+  "githubTokenEnv": "GITHUB_TOKEN",
+  "githubRepo": "yugiri-shinbun-unofficial/yugiri-shinbun-unofficial.github.io"
+}
