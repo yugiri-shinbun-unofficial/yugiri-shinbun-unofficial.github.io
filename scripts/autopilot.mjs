@@ -497,7 +497,10 @@ async function stepProofreadGate(video, draftPath, config, log) {
 
 async function stepBuildCheck(log) {
   log('Step 5: Running Astro build check (npm run build)...');
-  const res = await runCmd('npm', ['run', 'build'], { useShell: true });
+  const res =
+    process.platform === 'win32'
+      ? await runCmd('cmd.exe', ['/d', '/s', '/c', 'npm run build'])
+      : await runCmd('npm', ['run', 'build']);
   if (!res.ok) {
     log(`❌ Astro build failed:\n${res.stdout}\n${res.stderr}`);
   } else {

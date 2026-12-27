@@ -70,12 +70,16 @@ jobs:
           echo "created=true" >> "$GITHUB_OUTPUT"
 
       - name: Notify Discord (optional)
-        if: steps.pr.outputs.created == 'true' && secrets.DISCORD_WEBHOOK_URL != ''
+        if: steps.pr.outputs.created == 'true'
         env:
           WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
           PR_URL: ${{ steps.pr.outputs.url }}
           PR_TITLE: ${{ steps.pr.outputs.title }}
         run: |
+          if [ -z "$WEBHOOK_URL" ]; then
+            echo "DISCORD_WEBHOOK_URL is not set. Skipping notification."
+            exit 0
+          fi
           node -e '
             const body = {
               embeds: [{
